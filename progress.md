@@ -1,0 +1,235 @@
+the first phase focuses on turning the raw audio into structured features and establishing an initial classification baseline.
+
+Data:
+the data was taken from https://github.com/przybytniowskaj/KeystrokeDetection/tree/main/R-ASCA
+Clean (872 samples)
+Outdoor Noise (846 samples)
+Washing Machine (911 samples)
+Dishwasher (918 samples)
+
+Origin Hardware: The R-ASCA dataset was recorded on a MacBook Pro (14-inch, M3) using its built-in internal microphone.
+partitions: train / validation / test: Pre-divided audio/spectrogram splits: 70% / 15% / 15%  
+tresholds: Holds the energy thresholds or detection parameters used during peak extraction to isolate individual key clicks from the continuous recordings
+
+Second dataset: Harrison et al. 2023 (Paper A's "Phone" and "Zoom", Paper B's "Practical"), already included in the same folder as `practical/`: 1,788 clips (897 Phone + 891 Zoom), 36 keys (a–z, 0–9), MacBook Pro 16" (2021).
+
+# Acoustic Side-Channel Attack (ASCA) Implementation Roadmap
+
+## Overview of the Two Models
+* **Model 1 (Acoustic Classifier):** Hybrid vision architecture (CoAtNet-3 / MOAT) trained on individual keystrokes to classify acoustic spectrograms into key labels and probabilities.
+* **Model 2 (Sentence Sequence Model):** Temporal sequence model (Encoder + CTC head) trained on continuous audio sequences of full sentences to decode streams directly without manual keystroke slicing.
+* **Post-Processing (Language Corrector):** Large Language Model (LLM) applied at the very end to contextually denoise the predicted output into clean text.
+
+---
+
+## Phase 1: Environment Setup and Tooling
+
+**Goal:** a working, reproducible environment that can run every stage used by the two reference papers, plus the raw data and reference code on disk. No model training happens in this phase.
+
+**Reference papers:**
+* **[A] EchoCrypt:** Ayati et al., arXiv:2504.11622 (2025). Source of the Harrison-data setup (Phone/Zoom, synthetic Gaussian noise), LLM correction (few-shot prompting and QLoRA fine-tuning of Llama-3.2-3B) and text metrics. Code: `github.com/seyyedaliayati/EchoCrypt`.
+* **[B] R-ASCA:** Przybytniowska, Żychowski and Mańdziuk, IJCNN 2026. Source of the dataset, the segmentation and spectrogram settings, and the models (CoAtNet-3, MOAT, Swin). Code and data: `github.com/przybytniowskaj/KeystrokeDetection`.
+
+**Datasets:** R-ASCA (real noise) and Harrison 2023 (clean, Phone and Zoom). Both are in the same folder (`configs/data.yaml`).
+
+
+### Data and Reference Code
+Download into `data/raw/` (git-ignored). Clone the reference repos outside `src/`, for example into `data/external/`, and use them for reading only.
+
+| Source | Contents | Used in |
+|---|---|---|
+| R-ASCA, `github.com/przybytniowskaj/KeystrokeDetection` (`R-ASCA/`) | MacBook Pro 14" (M3), Clean / Outdoor / Washing Machine / Dishwasher (3,547 samples), pre-made splits and thresholds | All audio work (Phases 2–5) |
+| Harrison 2023, same folder (`practical/`) | MacBook Pro 16" (2021), 36 keys, Phone and Zoom recordings, clean (1,788 samples) | Paper A reproduction; pretraining and cross-dataset tests |
+
+---
+
+## Phase 2: Data Preparation & Preprocessing (R-ASCA and Harrison Datasets)
+
+### Step 1: Data Structuring
+* **Location:** the dataset path is set in `configs/data.yaml` (`raw_root`). Code reads it from there and never hard-codes it.
+* **Already segmented:** each `.wav` is one keystroke. The continuous recordings are not in the repo, so no segmentation step is needed. `tresholds/` holds unlabelled numbers from the authors' segmentation and is not used.
+* **Use the four `custom_*` folders (R-ASCA) and `practical` (Harrison).** The same `train/val/test` folders also contain `mka` and `noiseless`, which are not used.
+* **Harrison (`practical/`):** 22,000 Hz mono, already cut, 36 keys. Phone and Zoom share one folder and differ only by file prefix: `mac_live_*` = Phone, `mac_zoom_*` = Zoom. R-ASCA files also start with `mac_live_`, so the dataset is identified by folder, not by prefix. Keep Phone and Zoom as separate sets, as Paper A does.
+* **Shared labels:** one key-to-index mapping for both datasets. Only the 36 alphanumeric keys exist in both, so any experiment that mixes the datasets uses 36 classes.
+
+| Repo folder | Environment | Clips |
+|---|---|---|
+| `custom_mac` | Clean | 872 |
+| `custom_open_window` | Outdoor Noise | 846 |
+| `custom_dishwasher` | Dishwasher | 918 |
+| `custom_washing_machine` | Washing Machine | 911 |
+
+* **Format:** all clips are 22,000 Hz mono. No byte-identical duplicates were found across splits.
+* **Classes:** 63 keys per environment: `a–z`, `0–9`, plus 27 others (`space`, `enter`, `tab`, `caps`, `esc`, `delete`, `lshift`/`rshift`, `ctrl`, `lalt`/`ralt`, `lcmd`/`rcmd`, arrows, punctuation). Support two class sets: **36 alphanumeric** and **all 63**. There is no uppercase class, because Shift is its own keystroke.
+* **Class imbalance:** 8–15 clips per key per environment (median 15). The smallest is `slash` in Clean, with 8.
+* **Unique sample IDs:** file names repeat across environments (`mac_live_a_3.wav` is in all four), so each ID must be `dataset/environment/split/key/index` (for Harrison, environment = `phone` or `zoom`).
+* **Manifest:** build one CSV (`path, dataset, environment, split, key, index, n_samples, duration`) covering both datasets, and run every later step from it.
+
+### Step 2: Splits
+
+
+| Environment | Train | Val | Test | Total |
+|---|---|---|---|---|
+| Clean | 580 (66.5%) | 123 (14.1%) | 169 (19.4%) | 872 |
+| Outdoor Noise | 562 (66.4%) | 97 (11.5%) | 187 (22.1%) | 846 |
+| Dishwasher | 610 (66.4%) | 120 (13.1%) | 188 (20.5%) | 918 |
+| Washing Machine | 606 (66.5%) | 116 (12.7%) | 189 (20.7%) | 911 |
+| **Total** | **2,358 (66.5%)** | **456 (12.9%)** | **733 (20.7%)** | **3,547** |
+| Harrison Phone | 609 (67.9%) | 108 (12.0%) | 180 (20.1%) | 897 |
+| Harrison Zoom | 603 (67.7%) | 108 (12.1%) | 180 (20.2%) | 891 |
+
+* The paper states 70/15/15. The repo's split is about 66.5/13/20.5.  We will check this difference later; for now, using the repo as-is. (Explained: the split is done per key and rounded down, e.g. 15 presses → 10/2/3. See "Later Fixes" at the end of this file.)
+* The test set has about 3 clips per key per environment, so per-environment accuracy is noisy. Report mean ± std over several seeds.
+* The Dataset filter by environment, so it can build the three training sets needed for the asymmetric-generalization test: **clean only**, **noisy only** (3 noisy environments) and **all four**.
+
+### Step 3: Handling Clip Length
+Clips have different lengths, and the length depends on the environment:
+
+| Length (samples) | Duration | Clips | Mostly from |
+|---|---|---|---|
+| 8,998 | 0.409 s | 1,714 | Clean, Dishwasher |
+| 10,010 | 0.455 s | 856 | Washing Machine |
+| 10,494 | 0.477 s | 797 | Outdoor Noise |
+| < 8,998 | 0.20–0.40 s | 167 | all (trimmed at the edges) |
+| 19,998 | 0.909 s | 1,752 | Harrison (Phone and Zoom) |
+
+* **Fix the waveform length before the spectrogram**, using the same length for every environment and both datasets. Otherwise clip length tells the model which environment it is in.
+* Recommended: 8,064 samples (0.367 s). With `n_fft=512` and `hop_length=128`, this gives exactly 64 time frames, so the 64×64 spectrogram needs no crop or pad.
+* **Longer clips:** crop a window centered on the energy peak (the keystroke), not from the start.
+* **Shorter clips:** pad the waveform with zeros (silence) on both sides.
+* **Do not pad after the log.** The reference code pads the log-mel spectrogram with zeros, but log(0 power) is a large negative number, so a 0 in log space looks like loud energy rather than silence.
+* The fixed length, `n_fft`, `hop_length` and `n_mels` go in a config file.
+
+### Step 4: Audio to Spectrogram Conversion
+
+
+### Step 5: PyTorch Dataset & Data Augmentation Pipeline
+
+
+### Step 6: Dealing with the Small Dataset
+3,547 clips spread over 63 keys × 4 environments gives only ~37 training clips per key (~9 if training on Clean only). Options, roughly from cheapest to most work:
+1. **Augmentation** (Step 5): the main defence, as in the paper.
+2. **Noise mixing:** cut the quiet part before each keystroke in the noisy clips to build a bank of real background noise. Add it to Clean training clips at random signal-to-noise ratios (SNRs). This creates new noisy examples from real R-ASCA noise. Take noise only from training clips.
+3. **Mixup:** blend two training spectrograms and their labels. This is a standard regularizer for small audio datasets.
+4. **Pretrained weights:** start from ImageNet-pretrained CoAtNet/Swin from `timm` instead of random weights.
+5. **Model size and regularization:** compare a small model (CoAtNet-0 or a simple CNN) with CoAtNet-3, because 76M parameters on ~2.4k clips can overfit. Use weight decay, label smoothing and early stopping.
+6. **Class-balanced sampling or loss weights:** handles the 8–15 clips per key.
+7. **36 classes first:** start with the alphanumeric task, which has fewer and better-represented classes.
+8. **More data (later, optional):** record extra sessions on your own keyboard.
+
+Change one thing per experiment, so the effect of each option can be measured.
+
+
+---
+
+## Phase 3: Model 1 — Training on Individual Keystrokes
+
+### Step 1: Model Architecture Definition
+* Instantiate **CoAtNet-3** (or **MOAT-Large**) as the primary classifier.
+* Use depth-wise convolutional blocks (`MBConv`) in early stages to capture local spectral transients.
+* Use Relative Self-Attention Transformer blocks in later stages to aggregate global receptive fields across the spectrogram.
+* Configure a 2D Adaptive Average Pooling layer followed by a fully connected linear classification head matching the number of keystroke classes.
+
+### Step 2: Training Pipeline and Hyperparameters
+* **Loss Function:** `torch.nn.CrossEntropyLoss`.
+* **Optimizer:** `torch.optim.AdamW`.
+* **Learning Rate & Schedule:** Initial learning rate of `5e-4` using a `CosineAnnealingWarmRestarts` or `Linear` decay schedule.
+* **Batch Size:** 16.
+* **Early Stopping:** Monitor validation loss with a patience of 50 epochs.
+* Train on GPU using mixed precision (PyTorch AMP) for up to 1000–1100 epochs.
+
+### Step 3: Evaluation Part 1 (Model 1 Keystroke Assessment)
+* **Dataset Splits:** Evaluate on the held-out `test` split.
+* **Evaluation Tasks:**
+  * Clean Test Split: Verify Top-1 and Top-5 accuracy.
+  * Cross-Environment Evaluation: Evaluate performance across individual noisy subsets (`Outdoor Noise`, `Washing Machine`, `Dishwasher`).
+* **Metrics:**
+  * Top-1 Accuracy
+  * Top-5 Accuracy
+  * Precision, Recall, and F1-Score
+  * Multi-class Confusion Matrix (inspect error clustering between physically adjacent keys)
+
+---
+
+## Phase 4: Automated Synthetic Sentence Generation
+
+### Step 1: Sentence Corpus Selection
+* Collect standard natural language sentences and shell/code commands (e.g., from the EnglishTense dataset or synthetic command lists).
+
+### Step 2: Realistic Acoustic Concatenation
+* For each character in a sentence, sample an isolated audio clip from the corresponding key's recording pool.
+* **Inter-Keystroke Interval (IKI):** Sample pauses between keystrokes from a log-normal distribution to replicate natural human typing cadences.
+* **Acoustic Overlap (Co-articulation):** Allow the tail end of key $N$ to overlap with the onset strike of key $N+1$ for short intervals.
+* **Continuous Background Noise Floor:** Overlay unbroken background ambient noise recordings (from R-ASCA noisy sessions) across the entire stitched timeline.
+* Export paired outputs: continuous synthetic `.wav` audio files and their ground-truth text transcripts.
+
+---
+
+## Phase 5: Model 2 — Training the Full-Sentence Sequence Model
+
+### Step 1: Model Architecture Adaptation
+* Reuse the pre-trained feature-extraction backbone from Model 1 (freezing or fine-tuning early convolutional layers).
+* Replace the static single-label classification head with a temporal sequence head:
+  * Attach a temporal sequence module (e.g., a Bidirectional LSTM or 1D Temporal Convolution layer) over the feature sequence.
+  * Append a Linear layer projecting features to the vocabulary size plus a special `<blank>` token.
+
+### Step 2: Sequence Training Pipeline
+* Input multi-second Mel-spectrograms representing entire continuous sentences.
+* **Loss Function:** `torch.nn.CTCLoss` (Connectionist Temporal Classification).
+* **Optimizer:** AdamW with a reduced learning rate.
+* Optimize sequence alignments directly against the ground-truth sentence transcripts without requiring timestamps for individual key clicks.
+
+### Step 3: Acoustic Decoding
+* Pass unseen continuous audio into Model 2 to obtain frame-by-frame probability distributions.
+* Decode the output using **Beam Search**:
+  * Maintain the top-$K$ candidate word sequences.
+  * Integrate an auxiliary character- or word-level language model (n-gram or small causal model) to guide the search across acoustic paths.
+* Output the highest-scoring candidate text sequence (containing remaining typos and phonetic confusions).
+
+---
+
+## Phase 6: Post-Processing & LLM Correction (Final Step)
+
+### Step 1: Contextual Reconstruction Pipeline
+* Take the raw decoded text strings output by Model 2 (which may contain character substitutions, adjacent-key mistakes, or missing spaces).
+* Feed the corrupted strings into the Large Language Model corrector.
+
+### Step 2: LLM Correction Methods
+* **Approach A (Few-Shot API Prompting):**
+  * Pass the raw text to a frontier LLM (e.g., Gemini Pro or GPT-4o).
+  * Provide in-context examples showing acoustically corrupted sentences mapped to clean ground-truth sentences.
+  * Prompt the model to output strictly the corrected string.
+* **Approach B (Fine-Tuned Local LLM via QLoRA):**
+  * Use a compact open-source model (e.g., Llama-3.2-3B).
+  * Apply 4-bit NormalFloat quantization (BitsAndBytes) and attach Low-Rank Adaptation (LoRA) adapter matrices.
+  * Train using PEFT on pairs of corrupted synthetic predictions and ground-truth sentences across varying noise levels.
+  * Run locally in zero-shot mode for rapid inference.
+
+---
+
+## Phase 7: Evaluation Part 2 (End-to-End System Evaluation)
+
+### Step 1: Reconstruction Comparison
+* Compare output strings across three stages:
+  1. Ground-Truth Sentences
+  2. Raw Predictions (Output of Model 2 / Beam Search)
+  3. LLM-Corrected Output (Final recovered text)
+
+### Step 2: Final Metrics
+* **Levenshtein Distance:** Measure edit distance before and after LLM correction.
+* **Character Error Rate (CER) & Word Error Rate (WER):** Quantify the reduction in keystroke and word mistakes.
+* **BLEU, ROUGE (ROUGE-1, ROUGE-2, ROUGE-L), and METEOR Scores:** Evaluate textual fidelity and semantic overlap between the reconstructed text and ground truth.
+* **Statistical Significance Testing:** Perform Wilcoxon signed-rank tests across clean and noisy test subsets to confirm recovery gains.
+---
+
+## Later Fixes
+
+### Recording leakage between train and test
+* **Problem:** in both datasets each key was recorded as **one audio file per environment** (R-ASCA ~15 presses, Harrison 25). The authors' code (`KeystrokeDetection/src/utils/segmentation.py`) cuts that file into keystrokes, numbers them in time order (our `index` column), shuffles them and splits 70/15/15 **per key**. So train, val and test clips of a key all come from the same recording. A model can partly learn "which recording" (background, level) instead of "which key", which inflates test accuracy.
+* **Side finding:** the per-key split rounds down (15 presses → 10/2/3), which is why the repo's split is ~66.5/13/20.5 instead of 70/15/15.
+* **Fixes, cheapest first (do 1 and 2 once Model 1 exists):**
+  1. **Silence test:** evaluate the model on only the quiet part of each clip before the keystroke. Accuracy clearly above chance (1/63 ≈ 1.6%) measures the leak.
+  2. **Time-ordered split:** train on the earlier presses of each key (low `index`), test on the last ones. Compare with the random split to see how much the shuffle inflates results.
+  3. **Leave-one-environment-out:** train on three R-ASCA environments, test on the fourth. Test recordings are never heard in training. Use as the main honest evaluation (it also adds an unseen noise type).
+  4. **Cross-dataset:** train on R-ASCA alphanumeric keys, test on Harrison (or the reverse). Fully separate, but also a different keyboard and microphone.
+  5. **Own recordings (real fix):** several sessions per key, session ID in the file name, and no session in both train and test.

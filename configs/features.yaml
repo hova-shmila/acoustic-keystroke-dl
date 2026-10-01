@@ -1,0 +1,17 @@
+# Log-mel spectrogram and normalization settings.
+# clip_samples in data.yaml must equal 63 * hop_length to get 64 time frames.
+
+spectrogram:
+  sample_rate: 22000
+  n_fft: 512
+  hop_length: 128
+  n_mels: 64
+  f_min: 0.0
+  f_max: null        # null = sample_rate / 2 (11 kHz)
+  eps: 1.0e-10       # added before the log so silence does not become -inf
+
+normalization:
+  # per_clip: z-score each spectrogram by its own mean/std (removes loudness
+  #           differences, e.g. Harrison Phone is ~28x louder than the rest).
+  # global:   z-score with one mean/std computed on the training split only.
+  mode: per_clip

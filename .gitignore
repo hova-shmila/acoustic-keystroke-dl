@@ -1,0 +1,21 @@
+# Datasets and outputs are never committed
+data/*
+!data/.gitkeep
+results/
+checkpoints/
+wandb/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Audio / model files
+*.wav
+*.pt
+*.pth
+*.ckpt

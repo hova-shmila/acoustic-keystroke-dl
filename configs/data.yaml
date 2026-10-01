@@ -1,0 +1,36 @@
+# Data location and layout for the R-ASCA and Harrison 2023 datasets.
+
+# Path to the R-ASCA folder (the one containing train/, val/, test/).
+# Change this to wherever the dataset lives on your machine.
+raw_root: D:/KeystrokeDetection-main/KeystrokeDetection-main/R-ASCA
+
+splits: [train, val, test]
+
+# Where build_manifest.py and preprocess.py write their outputs (git-ignored).
+processed_dir: data/processed
+
+# Fixed-length waveform window cut by preprocess.py.
+preprocess:
+  sample_rate: 22000        # every clip in both datasets is 22 kHz mono
+  clip_samples: 8064        # 0.367 s; with n_fft=512, hop=128 -> 64 frames
+  pre_peak_samples: 3300    # target 0.15 s before the energy peak; window slides to stay inside the clip
+  energy_window: 256        # samples in the moving window used to find the peak
+
+# Folder name in the repo -> environment name used in the papers.
+# The repo also contains mka/ and noiseless/; they are not used.
+datasets:
+  r_asca:
+    folders:
+      custom_mac: clean
+      custom_open_window: outdoor
+      custom_dishwasher: dishwasher
+      custom_washing_machine: washing_machine
+
+  harrison:
+    folders:
+      practical: null   # environment comes from the file prefix below
+    # Phone and Zoom share one folder; R-ASCA files also start with mac_live_,
+    # so this prefix rule applies only inside practical/.
+    file_prefixes:
+      mac_live: phone
+      mac_zoom: zoom

@@ -1,0 +1,30 @@
+[project]
+name = "keystroke"
+version = "0.1.0"
+description = "Acoustic keystroke recognition with LLM correction and next-word prediction"
+requires-python = ">=3.12"
+# Only what the code uses today; add packages here when a new stage needs them.
+# torch/torchaudio: the default wheel is CPU-only. For an NVIDIA GPU, install the
+# CUDA build from pytorch.org first (see README).
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "pyyaml>=6.0",
+    "soundfile>=0.12",
+    "torch>=2.4",
+    "torchaudio>=2.4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

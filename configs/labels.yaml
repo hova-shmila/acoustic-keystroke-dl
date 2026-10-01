@@ -1,0 +1,21 @@
+# Fixed key -> class index mapping. The index of a key is its position in the list.
+# Never reorder or remove entries: saved models and results depend on these indices.
+# The first 36 entries of all63 are identical to alnum36, so a key keeps the same
+# index in both class sets.
+
+# 36 classes: present in both Harrison and R-ASCA.
+alnum36: [
+  "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+  a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z,
+]
+
+# 63 classes: every key in R-ASCA (alnum36 followed by 27 other keys).
+# Names are the R-ASCA folder names.
+all63: [
+  "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+  a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z,
+  space, enter, tab, caps, esc, delete,
+  lshift, rshift, ctrl, lalt, ralt, lcmd, rcmd,
+  up, down, left, right,
+  apos, backslash, bracketopen, bracketclose, comma, dash, dot, equal, semicolon, slash,
+]
