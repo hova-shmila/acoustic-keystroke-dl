@@ -6,8 +6,12 @@ import pytest
 import torch
 import yaml
 
+from keystroke.data.dataset import build_dataset
 from keystroke.data.labels import load_labels, key_to_index
-from keystroke.features.normalize import Normalizer, compute_global_stats, per_clip_normalize
+from keystroke.data.subsets import load_manifest, select_rows
+from keystroke.features.augment import Augment, random_masks, random_time_shift
+from keystroke.features.normalize import (Normalizer, compute_global_stats, load_stats,
+                                          per_clip_normalize, save_stats, stats_path)
 from keystroke.features.spectrogram import LogMel
 
 FEATURES = yaml.safe_load(Path("configs/features.yaml").read_text())
@@ -66,3 +70,82 @@ def test_real_clips():
     spec = per_clip_normalize(LogMel.from_config(FEATURES["spectrogram"])(waves))
     assert spec.shape == (32, 64, 64)
     assert torch.isfinite(spec).all()
+
+
+# --- augmentation ----------------------------------------------------------
+
+AUG = FEATURES["augmentation"]
+
+
+def test_time_shift_is_circular_and_bounded():
+    wave = torch.arange(8064, dtype=torch.float32)
+    max_shift = int(AUG["time_shift_max"] * 8064)
+    g = torch.Generator().manual_seed(0)
+    for _ in range(20):
+        out = random_time_shift(wave, AUG["time_shift_max"], g)
+        shift = (8064 - int(out[0])) % 8064
+        assert torch.equal(torch.sort(out).values, wave)  # nothing lost, only rolled
+        assert min(shift, 8064 - shift) <= max_shift
+
+
+def test_masks_bounded_and_zero_filled():
+    spec = torch.ones(64, 64)
+    g = torch.Generator().manual_seed(0)
+    out = random_masks(spec, -1, n_masks=2, max_width=AUG["time_mask_max"], p=1.0, generator=g)
+    masked_cols = (out == 0).all(dim=0).sum().item()
+    assert 1 <= masked_cols <= 2 * AUG["time_mask_max"]
+    assert set(out.unique().tolist()) <= {0.0, 1.0}
+    assert torch.equal(random_masks(spec, -2, 2, 6, p=0.0), spec)
+    assert torch.equal(spec, torch.ones(64, 64))  # input not modified in place
+
+
+# --- subsets, stats, dataset ----------------------------------------------
+
+def _manifest_or_skip():
+    if not (PROCESSED / "manifest_processed.csv").exists():
+        pytest.skip("run scripts/preprocess.py first")
+    return load_manifest(PROCESSED)
+
+
+def test_subsets_and_splits():
+    m = _manifest_or_skip()
+    subsets = DATA["subsets"]
+    sizes = {s: len(select_rows(m, subsets[s], "all63", "train"))
+             for s in ("rasca_clean", "rasca_noisy", "rasca_all")}
+    assert sizes == {"rasca_clean": 580, "rasca_noisy": 1778, "rasca_all": 2358}
+    clean = set(select_rows(m, subsets["rasca_clean"], "all63", "train"))
+    noisy = set(select_rows(m, subsets["rasca_noisy"], "all63", "train"))
+    assert not clean & noisy
+    train = set(select_rows(m, subsets["rasca_all"], "all63", "train"))
+    test = set(select_rows(m, subsets["rasca_all"], "all63", "test"))
+    assert not train & test
+    alnum = select_rows(m, subsets["rasca_all"], "alnum36", "train")
+    assert set(m.set_index("row").loc[alnum, "key"]) == set(load_labels("alnum36"))
+    with pytest.raises(ValueError):
+        select_rows(m, {"dataset": "r_asca", "environments": ["custom_mac"]}, "all63", "train")
+
+
+def test_stats_round_trip(tmp_path):
+    spec_cfg = FEATURES["spectrogram"]
+    path = stats_path(tmp_path, "rasca_all", "all63")
+    save_stats(path, -45.0, 15.0, spec_cfg, n_clips=3)
+    assert load_stats(path, spec_cfg) == (-45.0, 15.0)
+    with pytest.raises(ValueError):
+        load_stats(path, {**spec_cfg, "n_mels": 128})
+
+
+def test_dataset_items():
+    m = _manifest_or_skip()
+    waves = np.load(PROCESSED / "waveforms.npy", mmap_mode="r")
+    norm = Normalizer("per_clip")
+    args = (m, waves, DATA["subsets"], FEATURES, "rasca_clean", "alnum36")
+    test_ds = build_dataset(*args, "test", norm)
+    spec, label = test_ds[0]
+    assert spec.shape == (1, 64, 64) and 0 <= label < 36
+    assert torch.equal(test_ds[0][0], spec)  # eval items are deterministic
+    assert test_ds.labels.max() < 36 and len(set(test_ds.labels)) == 36
+    aug = Augment.from_config(AUG, torch.Generator().manual_seed(0))
+    train_ds = build_dataset(*args, "train", norm, aug)
+    assert train_ds[0][0].shape == (1, 64, 64)
+    with pytest.raises(ValueError):
+        build_dataset(*args, "val", norm, aug)
