@@ -189,6 +189,12 @@ Change one thing per experiment, so the effect of each option can be measured.
 
 ## Phase 4: Automated Synthetic Sentence Generation
 
+* **Separate stage, only after Model 1 is trained.** Not part of the Model 1 pipeline; do not start it before Phase 3 is done. It is an extra improvement step: training data for Model 2, ground truth for segmentation, and realistic corrupted text for the LLM corrector. It does not add new information for Model 1 (same clips, different order).
+* **Splits:** build train sentences only from train-split clips and test sentences only from test-split clips.
+* **No hard joins:** each clip has its own background, so gluing whole clips leaves level jumps a model can use to find keystrokes. Cut the keystroke with a short fade in/out and add it onto one continuous noise bed taken from train clips.
+* **IKI:** log-normal, median ~200 ms, σ ≈ 0.5 (Dhakal et al., CHI 2018: mean IKI ~240 ms). Parameters go in `configs/`. Gaps shorter than a clip give overlap automatically when clips are summed, not concatenated.
+* **Text:** start with the 36 alphanumeric keys + `space` (Harrison has no space key).
+
 ### Step 1: Sentence Corpus Selection
 * Collect standard natural language sentences and shell/code commands (e.g., from the EnglishTense dataset or synthetic command lists).
 
