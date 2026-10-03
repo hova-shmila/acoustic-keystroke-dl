@@ -4,6 +4,9 @@ per_clip: each spectrogram is z-scored by its own mean and std.
 global: one mean and std, computed on the training split only, applied to every split.
 """
 
+import json
+from pathlib import Path
+
 import torch
 
 
@@ -16,7 +19,32 @@ def per_clip_normalize(spec: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
 
 def compute_global_stats(train_specs: torch.Tensor) -> tuple[float, float]:
     """Mean and std over all values of the training spectrograms. Pass train data only."""
-    return train_specs.mean().item(), train_specs.std().item()
+    x = train_specs.double()
+    return x.mean().item(), x.std().item()
+
+
+def stats_path(stats_dir: str | Path, subset: str, class_set: str) -> Path:
+    return Path(stats_dir) / f"{subset}__{class_set}.json"
+
+
+def save_stats(path: str | Path, mean: float, std: float, spectrogram_cfg: dict, **info) -> None:
+    """Write train statistics with the spectrogram settings they were computed with."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record = {"mean": mean, "std": std, **info, "spectrogram": spectrogram_cfg}
+    path.write_text(json.dumps(record, indent=2))
+
+
+def load_stats(path: str | Path, spectrogram_cfg: dict) -> tuple[float, float]:
+    """Read (mean, std); refuses stats computed with different spectrogram settings."""
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found; run scripts/compute_train_stats.py")
+    record = json.loads(path.read_text())
+    if record["spectrogram"] != spectrogram_cfg:
+        raise ValueError(f"{path} was computed with spectrogram settings {record['spectrogram']}, "
+                         f"current settings are {spectrogram_cfg}; recompute it")
+    return record["mean"], record["std"]
 
 
 class Normalizer:
@@ -28,6 +56,15 @@ class Normalizer:
         if mode == "global" and (mean is None or std is None):
             raise ValueError("global normalization needs mean and std from the train split")
         self.mode, self.mean, self.std = mode, mean, std
+
+    @classmethod
+    def from_config(cls, features_cfg: dict, subset: str, class_set: str) -> "Normalizer":
+        """Build from configs/features.yaml; global mode loads the subset's train stats."""
+        norm = features_cfg["normalization"]
+        if norm["mode"] != "global":
+            return cls(norm["mode"])
+        path = stats_path(norm["stats_dir"], subset, class_set)
+        return cls("global", *load_stats(path, features_cfg["spectrogram"]))
 
     def __call__(self, spec: torch.Tensor) -> torch.Tensor:
         if self.mode == "per_clip":

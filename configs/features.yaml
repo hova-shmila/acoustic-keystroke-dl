@@ -15,3 +15,16 @@ normalization:
   #           differences, e.g. Harrison Phone is ~28x louder than the rest).
   # global:   z-score with one mean/std computed on the training split only.
   mode: per_clip
+  # global mode reads <stats_dir>/<subset>__<class_set>.json, written by
+  # scripts/compute_train_stats.py from the train split of that subset only.
+  stats_dir: data/processed/stats
+
+# On-the-fly augmentation, applied in the Dataset to the train split only.
+# Val and test clips are never shifted or masked.
+augmentation:
+  time_shift_max: 0.15   # circular waveform shift, uniform in +-15% of the clip length
+  mask_p: 0.4            # each mask below is applied independently with this probability
+  time_masks: 2
+  time_mask_max: 6       # max mask width in frames (~10% of 64)
+  freq_masks: 2
+  freq_mask_max: 6       # max mask width in mel bins (~10% of 64)
