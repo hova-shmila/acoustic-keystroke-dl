@@ -26,27 +26,7 @@ import pandas as pd
 import soundfile as sf
 import yaml
 
-
-def find_peak(x: np.ndarray, window: int) -> int:
-    """Index of the highest short-time energy, using a centered moving average of x^2."""
-    energy = np.convolve(x.astype(np.float64) ** 2, np.ones(window) / window, mode="same")
-    return int(np.argmax(energy))
-
-
-def cut_window(x: np.ndarray, peak: int, pre_peak: int, length: int) -> tuple[np.ndarray, int, int, int]:
-    """Cut `length` samples with the peak ideally `pre_peak` from the start.
-
-    The window is slid to stay inside the clip; zero padding (split evenly on both
-    sides) is used only when the clip itself is shorter than `length`.
-    Returns (window, start, pad_left, pad_right); start is in clip samples.
-    """
-    if len(x) >= length:
-        start = min(max(0, peak - pre_peak), len(x) - length)
-        return x[start:start + length].astype(np.float32), start, 0, 0
-    missing = length - len(x)
-    pad_left = missing // 2
-    pad_right = missing - pad_left
-    return np.pad(x, (pad_left, pad_right)).astype(np.float32), -pad_left, pad_left, pad_right
+from keystroke.segmentation.peaks import cut_window, find_peak
 
 
 def main() -> None:

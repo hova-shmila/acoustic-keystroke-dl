@@ -16,6 +16,19 @@ preprocess:
   pre_peak_samples: 3300    # target 0.15 s before the energy peak; window slides to stay inside the clip
   energy_window: 256        # samples in the moving window used to find the peak
 
+# scripts/check_peaks.py: flags clips whose peak may not be the keystroke press,
+# and writes a page to listen to them. Thresholds only affect what gets flagged.
+peak_check:
+  out_dir: results/peak_check
+  edge_margin_s: 0.03       # peak this close to the start/end of the original clip
+  window_margin_s: 0.03     # peak this close to the edge of the cut window (keystroke may be cut off)
+  min_contrast_db: 10       # peak energy less than this above the clip's median energy
+  earlier_peak_s: [0.03, 0.25]  # look this far before the chosen peak for another strong peak
+  earlier_peak_ratio: 0.3   # ... at least this fraction of the max energy (chosen peak may be the release)
+  random_per_group: 5       # unflagged clips per dataset/environment, shown as a reference
+  max_flagged: 120          # cap on flagged clips on the page (most flags first)
+  seed: 0
+
 # Folder name in the repo -> environment name used in the papers.
 # The repo also contains mka/ and noiseless/; they are not used.
 datasets:
