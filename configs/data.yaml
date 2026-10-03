@@ -34,3 +34,15 @@ datasets:
     file_prefixes:
       mac_live: phone
       mac_zoom: zoom
+
+# Row subsets for the experiments. A subset picks rows by dataset and environment;
+# the class set (alnum36 / all63, configs/labels.yaml) and the split are chosen
+# separately, so one subset gives train, val and test sets.
+# Asymmetric generalization (Paper B): train on rasca_clean / rasca_noisy / rasca_all,
+# test on each R-ASCA environment.
+subsets:
+  rasca_all:      {dataset: r_asca, environments: [clean, outdoor, dishwasher, washing_machine]}
+  rasca_clean:    {dataset: r_asca, environments: [clean]}
+  rasca_noisy:    {dataset: r_asca, environments: [outdoor, dishwasher, washing_machine]}
+  harrison_phone: {dataset: harrison, environments: [phone]}
+  harrison_zoom:  {dataset: harrison, environments: [zoom]}
