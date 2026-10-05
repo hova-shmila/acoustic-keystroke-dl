@@ -129,6 +129,10 @@ Clips have different lengths, and the length depends on the environment:
 * **Shorter clips:** pad the waveform with zeros (silence) on both sides.
 * **Do not pad after the log.** The reference code pads the log-mel spectrogram with zeros, but log(0 power) is a large negative number, so a 0 in log space looks like loud energy rather than silence.
 * The fixed length, `n_fft`, `hop_length` and `n_mels` go in a config file.
+* **Decision: data is used as-is.** All 5,335 clips are kept; the window is placed on the energy peak (`segmentation/peaks.py`). Needed anyway to compare with Paper B, whose numbers include the same clips.
+* **Checked by ear (peak check, Oct 2026):** most clips have a clear keystroke (median peak 18–44 dB above the clip's background). Weak clips (< 10 dB) are almost all in R-ASCA's noisy environments: clean 5, dishwasher 15, outdoor 50, washing machine 117 (37 of them in test). Harrison: none.
+* **Quiet keys, not only bad clips:** in Clean, `up`, `backslash`, `bracketclose`, `delete`, `down`, `right` are ~10–12 dB softer than letters, and noisy-environment background is ~8 dB louder than Clean, so these keys sit just above the noise. Some weak clips still have an audible keystroke; others contain only noise (label noise from the authors' segmentation, see "Later Fixes"). In those, the peak may land on noise, sometimes at the clip edge.
+* **Consequences for later phases:** `per_clip` normalization removes loudness, which is real information about quiet keys; test `global` against it. Report accuracy per key. For the LLM corrector, pass top-k candidates so context can choose among quiet keys; `delete` is an edit, not a character.
 
 ### Step 4: Audio to Spectrogram Conversion
 * `LogMel` (`features/spectrogram.py`): 22 kHz, `n_fft=512`, `hop_length=128`, 64 mels, `center=True` → 1 + 8064 // 128 = 64 frames, so 64×64 with no crop or pad. Settings in `configs/features.yaml`.
@@ -275,3 +279,8 @@ Change one thing per experiment, so the effect of each option can be measured.
   3. **Leave-one-environment-out:** train on three R-ASCA environments, test on the fourth. Test recordings are never heard in training. Use as the main honest evaluation (it also adds an unseen noise type).
   4. **Cross-dataset:** train on R-ASCA alphanumeric keys, test on Harrison (or the reverse). Fully separate, but also a different keyboard and microphone.
   5. **Own recordings (real fix):** several sessions per key, session ID in the file name, and no session in both train and test.
+
+### Label noise from the authors' segmentation
+* **Cause:** `KeystrokeDetection/src/utils/segmentation.py` raises or lowers the energy threshold until it finds exactly 15 keystrokes per recording (25 for Harrison). When a quiet key is under loud noise, noise bursts get accepted to reach the count. The authors removed many bad strokes by hand (`keystrokes_to_skip` in `src/constants/segmentation.py`), but not all. The continuous recordings are not in the repo, so such clips can only be marked, not repaired.
+* **Possible experiment (optional):** review the weak clips (< 10 dB contrast) and clips with a clear peak at the clip edge, record verdicts in an override file, and train with and without them, changing nothing else.
+* **For own recordings:** log the true key-press timestamps with a keylogger while recording, so no threshold guessing is needed; never tune a detector to hit a target count; check recordings by ear or plot right after recording.
