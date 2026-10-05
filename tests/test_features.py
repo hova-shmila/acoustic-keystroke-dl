@@ -10,6 +10,7 @@ from keystroke.data.dataset import build_dataset
 from keystroke.data.labels import load_labels, key_to_index
 from keystroke.data.subsets import load_manifest, select_rows
 from keystroke.features.augment import Augment, random_masks, random_time_shift
+from keystroke.features.noise import GaussianNoise, add_noise_snr
 from keystroke.features.normalize import (Normalizer, compute_global_stats, load_stats,
                                           per_clip_normalize, save_stats, stats_path)
 from keystroke.features.spectrogram import LogMel
@@ -149,3 +150,29 @@ def test_dataset_items():
     assert train_ds[0][0].shape == (1, 64, 64)
     with pytest.raises(ValueError):
         build_dataset(*args, "val", norm, aug)
+
+
+# --- synthetic noise, time-ordered split -------------------------------------
+
+def test_noise_snr_and_reproducible():
+    wave = torch.randn(8064, generator=torch.Generator().manual_seed(0))
+    noisy = add_noise_snr(wave, 20.0, torch.Generator().manual_seed(1))
+    snr = 10 * torch.log10(wave.pow(2).mean() / (noisy - wave).pow(2).mean())
+    assert abs(snr.item() - 20.0) < 0.5
+    noise = GaussianNoise.from_config(FEATURES["gaussian_noise"], "harrison_zoom", "high")
+    assert torch.equal(noise(wave, 7), noise(wave, 7))  # same clip -> same noise
+    assert not torch.equal(noise(wave, 7), noise(wave, 8))
+    with pytest.raises(ValueError):
+        GaussianNoise.from_config(FEATURES["gaussian_noise"], "rasca_all", "high")
+
+
+def test_time_ordered_split():
+    m = _manifest_or_skip()
+    rec = ["dataset", "environment", "key"]
+    assert not m.duplicated(rec + ["index"]).any()  # index = press number within a recording
+    assert (m.groupby(rec + ["split"]).size() == m.groupby(rec + ["split_time_ordered"]).size()).all()
+    first = m.sort_values("index").groupby(rec).head(1)
+    last = m.sort_values("index").groupby(rec).tail(1)
+    assert (first["split_time_ordered"] == "train").all() and (last["split_time_ordered"] == "test").all()
+    sub = DATA["subsets"]["rasca_all"]
+    assert len(select_rows(m, sub, "all63", "train", split_scheme="time_ordered")) == 2358

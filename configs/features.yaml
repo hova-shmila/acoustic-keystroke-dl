@@ -28,3 +28,15 @@ augmentation:
   time_mask_max: 6       # max mask width in frames (~10% of 64)
   freq_masks: 2
   freq_mask_max: 6       # max mask width in mel bins (~10% of 64)
+
+# Synthetic white Gaussian noise for the Paper A reproduction (features/noise.py).
+# A test condition, applied to the waveform before the spectrogram, on any split.
+# Start values: EchoCrypt's waveform noise eta * std(S) * N(0,1) converted to
+# SNR = -20*log10(eta) (Phone eta 0.012/0.024/0.06, Zoom eta 0.1/0.5/1.0).
+# They tuned eta so character accuracy was ~95/85/70% for low/medium/high;
+# recalibrate these SNRs on our Model 1 in Phase 3 to hit the same accuracies.
+gaussian_noise:
+  seed: 0
+  snr_db:
+    harrison_phone: {low: 38.4, medium: 32.4, high: 24.4}
+    harrison_zoom:  {low: 20.0, medium: 6.0, high: 0.0}
