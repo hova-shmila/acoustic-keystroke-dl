@@ -6,6 +6,12 @@ raw_root: D:/KeystrokeDetection-main/KeystrokeDetection-main/R-ASCA
 
 splits: [train, val, test]
 
+# Which split to train/evaluate on (data/subsets.py):
+#   repo          the authors' random per-key split (default, comparable with Paper B)
+#   time_ordered  same sizes per recording, earliest presses -> train, last -> test
+#                 (leakage check, "Later Fixes" in CLAUDE.md)
+split_scheme: repo
+
 # Where build_manifest.py and preprocess.py write their outputs (git-ignored).
 processed_dir: data/processed
 

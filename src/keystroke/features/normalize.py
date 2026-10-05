@@ -23,8 +23,9 @@ def compute_global_stats(train_specs: torch.Tensor) -> tuple[float, float]:
     return x.mean().item(), x.std().item()
 
 
-def stats_path(stats_dir: str | Path, subset: str, class_set: str) -> Path:
-    return Path(stats_dir) / f"{subset}__{class_set}.json"
+def stats_path(stats_dir: str | Path, subset: str, class_set: str, split_scheme: str = "repo") -> Path:
+    suffix = "" if split_scheme == "repo" else f"__{split_scheme}"
+    return Path(stats_dir) / f"{subset}__{class_set}{suffix}.json"
 
 
 def save_stats(path: str | Path, mean: float, std: float, spectrogram_cfg: dict, **info) -> None:
@@ -58,12 +59,13 @@ class Normalizer:
         self.mode, self.mean, self.std = mode, mean, std
 
     @classmethod
-    def from_config(cls, features_cfg: dict, subset: str, class_set: str) -> "Normalizer":
+    def from_config(cls, features_cfg: dict, subset: str, class_set: str,
+                    split_scheme: str = "repo") -> "Normalizer":
         """Build from configs/features.yaml; global mode loads the subset's train stats."""
         norm = features_cfg["normalization"]
         if norm["mode"] != "global":
             return cls(norm["mode"])
-        path = stats_path(norm["stats_dir"], subset, class_set)
+        path = stats_path(norm["stats_dir"], subset, class_set, split_scheme)
         return cls("global", *load_stats(path, features_cfg["spectrogram"]))
 
     def __call__(self, spec: torch.Tensor) -> torch.Tensor:
