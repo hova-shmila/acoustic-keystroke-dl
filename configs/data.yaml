@@ -1,8 +1,15 @@
 # Data location and layout for the R-ASCA and Harrison 2023 datasets.
 
-# Path to the R-ASCA folder (the one containing train/, val/, test/).
-# Change this to wherever the dataset lives on your machine.
-raw_root: D:/KeystrokeDetection-main/KeystrokeDetection-main/R-ASCA
+# Where the data comes from: the authors' repo at a pinned commit.
+# scripts/fetch_data.py downloads it into `dest` (git-ignored). Changing `commit`
+# changes the data, so treat it like any other experiment setting.
+source:
+  url: https://github.com/przybytniowskaj/KeystrokeDetection
+  commit: 1ef4724d175afc3e7d3817db5cc702f438c39005   # 2026-01-07, "Code cleanup"
+  dest: data/raw/KeystrokeDetection
+
+# The R-ASCA folder (the one containing train/, val/, test/), inside source.dest.
+raw_root: data/raw/KeystrokeDetection/R-ASCA
 
 splits: [train, val, test]
 

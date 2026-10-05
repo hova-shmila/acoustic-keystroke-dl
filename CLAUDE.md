@@ -38,6 +38,7 @@ Other folders: `configs/` (experiment configs), `scripts/` (entry points), `note
 
 ## Setup
 Python 3.12. `pip install -e .`, then:
+0. `python scripts/fetch_data.py`: downloads the authors' repo at the pinned commit (`source` in `configs/data.yaml`) into `data/raw/KeystrokeDetection/` (~1.5 min, skipped if already there)
 1. `python scripts/build_manifest.py`: writes `data/processed/manifest.csv`
 2. `python scripts/preprocess.py`: writes `waveforms.npy` + `manifest_processed.csv`
 3. `python scripts/compute_train_stats.py`: train-only normalization stats
@@ -45,12 +46,10 @@ Python 3.12. `pip install -e .`, then:
 5. Notebooks: `pip install -e ".[notebooks]"` (matplotlib, ipykernel).
 
 ## Colab (GPU training)
-Colab needs the code plus `waveforms.npy`, `manifest_processed.csv` and `stats/`, never the raw audio.
-1. Locally: `python scripts/pack_for_colab.py` writes `data/colab/keystroke_data.zip` (~54 MB). Upload it to Google Drive. Re-pack after rerunning `preprocess.py` or `compute_train_stats.py`.
-2. Push the code to GitHub. The repo is private, so cloning on Colab needs a GitHub personal access token (store it in Colab secrets, not in the notebook).
-3. In Colab: mount Drive, `git clone` the repo, `cd` into it, `pip install -e .` (Colab already has torch/torchaudio), then unzip the bundle into `data/processed/`.
-4. Run `python -m pytest` as a smoke test.
-* Do not run `build_manifest.py` or `preprocess.py` on Colab: the manifest's `path` column holds local Windows paths and only those two scripts read it.
+Not set up yet; set up together with the first training script. Plan: Colab fetches the data itself, so nothing is uploaded by hand.
+1. Push the code. The repo is private, so cloning on Colab needs a GitHub fine-grained token (read-only, this repo only), kept in Colab secrets, never printed.
+2. In Colab (T4 GPU runtime): clone the repo, `pip install -e .` (Colab already has torch/torchaudio), then run Setup steps 0–3.
+3. Training runs as `!python scripts/<train script> --config ...`; checkpoints and results are saved to Google Drive (the runtime is temporary).
 
 # Acoustic Side-Channel Attack (ASCA) Implementation Roadmap
 
@@ -73,7 +72,7 @@ Colab needs the code plus `waveforms.npy`, `manifest_processed.csv` and `stats/`
 
 
 ### Data and Reference Code
-Download into `data/raw/` (git-ignored). Clone the reference repos outside `src/`, for example into `data/external/`, and use them for reading only.
+Data: `python scripts/fetch_data.py` (into `data/raw/`, git-ignored). The same download includes Paper B's code (`data/raw/KeystrokeDetection/src/`), for reading only. Other reference repos (EchoCrypt, now at `github.com/Botacin-s-Lab/EchoCrypt`) go in `data/external/`, also read-only.
 
 | Source | Contents | Used in |
 |---|---|---|
@@ -85,7 +84,7 @@ Download into `data/raw/` (git-ignored). Clone the reference repos outside `src/
 ## Phase 2: Data Preparation & Preprocessing (R-ASCA and Harrison Datasets)
 
 ### Step 1: Data Structuring
-* **Location:** the dataset path is set in `configs/data.yaml` (`raw_root`). Code reads it from there and never hard-codes it.
+* **Location:** `scripts/fetch_data.py` downloads the authors' repo at a pinned commit (`source` in `configs/data.yaml`: `przybytniowskaj/KeystrokeDetection` @ `1ef4724`, 2026-01-07) into `data/raw/KeystrokeDetection/`; `raw_root` points to its `R-ASCA/`. Code reads paths from the config and never hard-codes them. Verified: byte-identical (MD5 of all 5,335 clips) to the earlier manual download.
 * **Already segmented:** each `.wav` is one keystroke. The continuous recordings are not in the repo, so no segmentation step is needed. `tresholds/` holds the final energy threshold the authors' segmentation reached for each recording (one number per line, no labels) and is not used.
 * **Use the four `custom_*` folders (R-ASCA) and `practical` (Harrison).** The same `train/val/test` folders also contain `mka` and `noiseless`, which are not used.
 * **Harrison (`practical/`):** 22,000 Hz mono, already cut, 36 keys. Phone and Zoom share one folder and differ only by file prefix: `mac_live_*` = Phone, `mac_zoom_*` = Zoom. R-ASCA files also start with `mac_live_`, so the dataset is identified by folder, not by prefix. Keep Phone and Zoom as separate sets, as Paper A does.
@@ -174,7 +173,7 @@ Change one thing per experiment, so the effect of each option can be measured.
 * **Phase 2 is done.** Steps 1–5 (manifest, splits, fixed-length clips, log-mel, train-only stats, Dataset + augmentation, subsets); data checked by ear and kept as-is (Step 3); plus:
   1. **Spectrogram check** (`notebooks/01_spectrograms.ipynb`): windows, log-mel, `per_clip` vs `global`, augmentation, noise levels, quiet vs loud key. Press and release are both visible in most windows (~0.1–0.15 s apart). Some slid windows put the keystroke near the window end (e.g. `r_asca/outdoor/train/up/10`), cutting off the release. Zero padding shows as a −100 dB block, but the 131 padded clips are spread over many keys (at most 8% of any key, `up`) and all four R-ASCA environments (19–44 each), so padding does not give away the key.
   2. **Synthetic Gaussian noise** for Paper A (`features/noise.py`, `gaussian_noise` in `configs/features.yaml`): added to the waveform at a set SNR relative to the clip's own power; a test condition usable on any split, reproducible per clip. EchoCrypt: the paper says S + η·N(0,1) on the waveform; the code builds noisy training audio with η·std(S)·N(0,1) on the waveform, but its sentence tests (the reported results) add η·N(0,1) to the unnormalized log2 mel image. Their η is tied to their settings (44.1 kHz, n_fft 2048, hop 300), so we use the waveform version as SNR = −20·log10(η): Phone 38.4 / 32.4 / 24.4 dB, Zoom 20 / 6 / 0 dB. They tuned η for ~95/85/70% character accuracy; **recalibrate our SNRs in Phase 3** to hit the same accuracies. Phone energy is almost all in the lowest mel bins, so white noise covers its upper bands even at high SNR.
-  3. **Colab bundle** (`scripts/pack_for_colab.py`, see "Colab" above).
+  3. **Data source pinned** (`scripts/fetch_data.py`): the authors' repo at a fixed commit, downloaded the same way locally and on Colab (see "Colab" above).
   4. **Time-ordered split** (`split_scheme` in `configs/data.yaml`, `data/subsets.py`): same per-recording train/val/test sizes as the repo split, but the earliest presses go to train and the last to test. Train stats exist for both schemes (`<subset>__<class_set>__time_ordered.json`). The silence test (pre-keystroke audio only) is an evaluation transform and is built in Phase 3 with the model.
 
 
