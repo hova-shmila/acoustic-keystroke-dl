@@ -31,7 +31,7 @@ evaluate:
   # Each subset is evaluated separately on `split`, with the stats of the training
   # subset; results are also broken down per environment automatically.
   subsets: [rasca_all]
-  top_k: 6                  # top-k accuracy and the k candidates saved per clip (for the LLM)
+  top_k: 5                  # top-k accuracy and the k candidates saved per clip (for the LLM)
   weak_contrast_db: 10      # clips whose peak is < this many dB above their median energy
                             # are reported separately as "weak" (CLAUDE.md, Phase 2, Step 3)
   ece_bins: 15              # bins for expected calibration error
