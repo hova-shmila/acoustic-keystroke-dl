@@ -1,0 +1,37 @@
+# Model 1 training settings. Every run copies this file, data.yaml,
+# features.yaml and labels.yaml into its run folder (results/runs/<run_id>/config.yaml),
+# so a run can always be traced back to the exact settings it used.
+
+run:
+  name: baseline            # short label; folder is results/runs/<YYYYmmdd-HHMMSS>_<name>
+  root: results/runs        # all runs + the history dashboard live here (git-ignored)
+  seed: 0
+
+data:
+  subset: rasca_all         # training subset (`subsets` in configs/data.yaml)
+  class_set: alnum36        # alnum36 | all63 (configs/labels.yaml)
+  split_scheme: repo        # repo | time_ordered (data/subsets.py)
+
+model:
+  name: small_cnn
+
+train:                      # Paper B settings (CLAUDE.md, Phase 3, Step 2)
+  loss: cross_entropy
+  optimizer: adamw
+  lr: 5.0e-4
+  weight_decay: 0.01        # AdamW default; not stated in the paper
+  batch_size: 16
+  scheduler: cosine_warm_restarts
+  max_epochs: 1100
+  early_stopping_patience: 50   # epochs without a lower val loss
+  amp: true                 # mixed precision, GPU only
+
+evaluate:
+  split: test
+  # Each subset is evaluated separately on `split`, with the stats of the training
+  # subset; results are also broken down per environment automatically.
+  subsets: [rasca_all]
+  top_k: 6                  # top-k accuracy and the k candidates saved per clip (for the LLM)
+  weak_contrast_db: 10      # clips whose peak is < this many dB above their median energy
+                            # are reported separately as "weak" (CLAUDE.md, Phase 2, Step 3)
+  ece_bins: 15              # bins for expected calibration error
