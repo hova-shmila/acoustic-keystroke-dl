@@ -42,6 +42,15 @@ Python 3.12. `pip install -e .`, then:
 2. `python scripts/preprocess.py`: writes `waveforms.npy` + `manifest_processed.csv`
 3. `python scripts/compute_train_stats.py`: train-only normalization stats
 4. `python -m pytest`
+5. Notebooks: `pip install -e ".[notebooks]"` (matplotlib, ipykernel).
+
+## Colab (GPU training)
+Colab needs the code plus `waveforms.npy`, `manifest_processed.csv` and `stats/`, never the raw audio.
+1. Locally: `python scripts/pack_for_colab.py` writes `data/colab/keystroke_data.zip` (~54 MB). Upload it to Google Drive. Re-pack after rerunning `preprocess.py` or `compute_train_stats.py`.
+2. Push the code to GitHub. The repo is private, so cloning on Colab needs a GitHub personal access token (store it in Colab secrets, not in the notebook).
+3. In Colab: mount Drive, `git clone` the repo, `cd` into it, `pip install -e .` (Colab already has torch/torchaudio), then unzip the bundle into `data/processed/`.
+4. Run `python -m pytest` as a smoke test.
+* Do not run `build_manifest.py` or `preprocess.py` on Colab: the manifest's `path` column holds local Windows paths and only those two scripts read it.
 
 # Acoustic Side-Channel Attack (ASCA) Implementation Roadmap
 
@@ -162,12 +171,11 @@ Change one thing per experiment, so the effect of each option can be measured.
 * **Decision:** only augmentation (option 1) is built in Phase 2. Options 2–8 are experiments, so they are built in Phase 3, one at a time, against the working baseline.
 
 ### Phase 2 status
-* **Done:** Steps 1–5 (manifest, splits, fixed-length clips, log-mel, train-only stats, Dataset + augmentation, subsets); data checked by ear and kept as-is (Step 3).
-* **Left:**
-  1. Look at spectrograms in a notebook: a few clips per environment, clean vs augmented, `per_clip` vs `global`.
-  2. Gaussian noise at set SNRs for the Paper A reproduction (Plan step 1). Check EchoCrypt's code first for the noise levels and where they add it. Only needed for Paper A; R-ASCA has real noise.
-  3. Package for Colab: Colab needs only the repo + `waveforms.npy`, `manifest_processed.csv` and `stats/` from `data/processed/`, not the raw audio. Add a Colab setup section here.
-  4. (Optional, needed for the Phase 3 leakage checks) time-ordered split option and pre-keystroke silence clips ("Later Fixes").
+* **Phase 2 is done.** Steps 1–5 (manifest, splits, fixed-length clips, log-mel, train-only stats, Dataset + augmentation, subsets); data checked by ear and kept as-is (Step 3); plus:
+  1. **Spectrogram check** (`notebooks/01_spectrograms.ipynb`): windows, log-mel, `per_clip` vs `global`, augmentation, noise levels, quiet vs loud key. Press and release are both visible in most windows (~0.1–0.15 s apart). Some slid windows put the keystroke near the window end (e.g. `r_asca/outdoor/train/up/10`), cutting off the release. Zero padding shows as a −100 dB block, but the 131 padded clips are spread over many keys (at most 8% of any key, `up`) and all four R-ASCA environments (19–44 each), so padding does not give away the key.
+  2. **Synthetic Gaussian noise** for Paper A (`features/noise.py`, `gaussian_noise` in `configs/features.yaml`): added to the waveform at a set SNR relative to the clip's own power; a test condition usable on any split, reproducible per clip. EchoCrypt: the paper says S + η·N(0,1) on the waveform; the code builds noisy training audio with η·std(S)·N(0,1) on the waveform, but its sentence tests (the reported results) add η·N(0,1) to the unnormalized log2 mel image. Their η is tied to their settings (44.1 kHz, n_fft 2048, hop 300), so we use the waveform version as SNR = −20·log10(η): Phone 38.4 / 32.4 / 24.4 dB, Zoom 20 / 6 / 0 dB. They tuned η for ~95/85/70% character accuracy; **recalibrate our SNRs in Phase 3** to hit the same accuracies. Phone energy is almost all in the lowest mel bins, so white noise covers its upper bands even at high SNR.
+  3. **Colab bundle** (`scripts/pack_for_colab.py`, see "Colab" above).
+  4. **Time-ordered split** (`split_scheme` in `configs/data.yaml`, `data/subsets.py`): same per-recording train/val/test sizes as the repo split, but the earliest presses go to train and the last to test. Train stats exist for both schemes (`<subset>__<class_set>__time_ordered.json`). The silence test (pre-keystroke audio only) is an evaluation transform and is built in Phase 3 with the model.
 
 
 ---
@@ -291,7 +299,7 @@ Change one thing per experiment, so the effect of each option can be measured.
 * **Side finding:** the per-key split rounds down (15 presses → 10/2/3), which is why the repo's split is ~66.5/13/20.5 instead of 70/15/15.
 * **Fixes, cheapest first (do 1 and 2 once Model 1 exists):**
   1. **Silence test:** evaluate the model on only the quiet part of each clip before the keystroke. Accuracy clearly above chance (1/63 ≈ 1.6%) measures the leak.
-  2. **Time-ordered split:** train on the earlier presses of each key (low `index`), test on the last ones. Compare with the random split to see how much the shuffle inflates results.
+  2. **Time-ordered split:** train on the earlier presses of each key (low `index`), test on the last ones. Compare with the random split to see how much the shuffle inflates results. Built: `split_scheme: time_ordered` in `configs/data.yaml`.
   3. **Leave-one-environment-out:** train on three R-ASCA environments, test on the fourth. Test recordings are never heard in training. Use as the main honest evaluation (it also adds an unseen noise type).
   4. **Cross-dataset:** train on R-ASCA alphanumeric keys, test on Harrison (or the reverse). Fully separate, but also a different keyboard and microphone.
   5. **Own recordings (real fix):** several sessions per key, session ID in the file name, and no session in both train and test.
