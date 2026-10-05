@@ -32,7 +32,7 @@ Acoustic side-channel attack (ASCA) research project: recognize keystrokes from 
 - `models/`: key classifiers (CNN baseline, CoAtNet, ViT)
 - `correction/`: turn per-key predictions into text and correct it with an LLM
 - `nextword/`: statistical (n-gram) next-word predictor
-- `eval/`: accuracy, top-k, Levenshtein, BLEU/ROUGE/METEOR
+- `eval/`: metrics (`metrics.py`), run folders + history (`runs.py`), HTML dashboards (`dashboard.py`); later Levenshtein, BLEU/ROUGE/METEOR
 
 Other folders: `configs/` (experiment configs), `scripts/` (entry points), `notebooks/` (exploration), `tests/`.
 
@@ -174,7 +174,7 @@ Change one thing per experiment, so the effect of each option can be measured.
   1. **Spectrogram check** (`notebooks/01_spectrograms.ipynb`): windows, log-mel, `per_clip` vs `global`, augmentation, noise levels, quiet vs loud key. Press and release are both visible in most windows (~0.1–0.15 s apart). Some slid windows put the keystroke near the window end (e.g. `r_asca/outdoor/train/up/10`), cutting off the release. Zero padding shows as a −100 dB block, but the 131 padded clips are spread over many keys (at most 8% of any key, `up`) and all four R-ASCA environments (19–44 each), so padding does not give away the key.
   2. **Synthetic Gaussian noise** for Paper A (`features/noise.py`, `gaussian_noise` in `configs/features.yaml`): added to the waveform at a set SNR relative to the clip's own power; a test condition usable on any split, reproducible per clip. EchoCrypt: the paper says S + η·N(0,1) on the waveform; the code builds noisy training audio with η·std(S)·N(0,1) on the waveform, but its sentence tests (the reported results) add η·N(0,1) to the unnormalized log2 mel image. Their η is tied to their settings (44.1 kHz, n_fft 2048, hop 300), so we use the waveform version as SNR = −20·log10(η): Phone 38.4 / 32.4 / 24.4 dB, Zoom 20 / 6 / 0 dB. They tuned η for ~95/85/70% character accuracy; **recalibrate our SNRs in Phase 3** to hit the same accuracies. Phone energy is almost all in the lowest mel bins, so white noise covers its upper bands even at high SNR.
   3. **Data source pinned** (`scripts/fetch_data.py`): the authors' repo at a fixed commit, downloaded the same way locally and on Colab (see "Colab" above).
-  4. **Time-ordered split** (`split_scheme` in `configs/data.yaml`, `data/subsets.py`): same per-recording train/val/test sizes as the repo split, but the earliest presses go to train and the last to test. Train stats exist for both schemes (`<subset>__<class_set>__time_ordered.json`). The silence test (pre-keystroke audio only) is an evaluation transform and is built in Phase 3 with the model.
+  4. **Time-ordered split** (`data.split_scheme` in `configs/train.yaml`, `data/subsets.py`): same per-recording train/val/test sizes as the repo split, but the earliest presses go to train and the last to test. Train stats exist for both schemes (`<subset>__<class_set>__time_ordered.json`). The silence test (pre-keystroke audio only) is an evaluation transform and is built in Phase 3 with the model.
 
 
 ---
@@ -184,8 +184,20 @@ Change one thing per experiment, so the effect of each option can be measured.
 ### Before starting
 * **Compute:** no GPU on the local machine (`torch.cuda.is_available()` is False); training runs on Google Colab. Local runs only for small smoke tests.
 * **Baseline first:** a small CNN (or CoAtNet-0) on `rasca_all` × `alnum36` to prove the train/eval loop end to end, before CoAtNet-3 (~76M parameters vs ~1.4–2.4k training clips; use pretrained `timm` weights, `timm` not installed yet).
-* **Run logging** (config + metrics per run, as the Rules require) is built together with the first training script.
+* **Run logging: done** (see "Runs and dashboards" below).
 * **First experiment:** `per_clip` vs `global` normalization (loudness matters for quiet keys, see Phase 2, Step 3).
+
+### Runs and dashboards
+* **Config:** `configs/train.yaml` (run name/seed, training subset + class set + split scheme, model, optimizer settings from Step 2, evaluation sets). One variable per experiment: copy the file or edit one value, nothing else.
+* **Every run** (`eval/runs.py`, used as `with Run.start(train_cfg, data_cfg, features_cfg) as run:`) gets `results/runs/<YYYYmmdd-HHMMSS>_<name>/` with:
+  * `config.yaml`: train + data + features + labels configs, git commit (and whether there were uncommitted changes), Python/torch versions, device;
+  * `run.json`: status (running / completed / failed / stopped, with the error), timing, best epoch, headline metrics;
+  * `history.csv`: one row per epoch (`run.log_epoch(epoch=..., train_loss=..., val_loss=..., ...)`);
+  * per evaluation set (`run.log_eval(...)`): `eval_<name>.json` (all measures), `confusion_<name>.csv`, `predictions_<name>.csv` (per clip: sample_id, environment, contrast, true key, top-k keys + probabilities; the input for the LLM corrector later);
+  * `dashboard.html`: this run.
+* **History:** `results/runs/dashboard.html` (all runs: filters, metric per run over time, per-environment comparison of up to 3 runs, full table with "changed vs previous run") and `results/runs/history.csv` (one row per run, every headline measure). Both are rewritten whenever a run starts or finishes; open the HTML files directly in a browser (no server).
+* **Measures** (`eval/metrics.py`), for each evaluation set: clips, loss (cross-entropy), top-1, top-k, precision / recall / F1 (macro over keys present, and support-weighted), balanced accuracy, expected calibration error; the same headline measures per environment and for weak (`contrast_db` < `evaluate.weak_contrast_db`) vs clear clips; per key precision / recall / F1 / top-k / support; confusion matrix and most frequent confusions. Per epoch: whatever the training loop logs (planned: train/val loss, top-1, top-5, macro F1, learning rate, epoch time).
+* `contrast_db` is a column of `manifest_processed.csv` (written by `preprocess.py`): peak energy over the clip's median energy, in dB.
 
 ### Step 1: Model Architecture Definition
 * Instantiate **CoAtNet-3** (or **MOAT-Large**) as the primary classifier.
@@ -298,7 +310,7 @@ Change one thing per experiment, so the effect of each option can be measured.
 * **Side finding:** the per-key split rounds down (15 presses → 10/2/3), which is why the repo's split is ~66.5/13/20.5 instead of 70/15/15.
 * **Fixes, cheapest first (do 1 and 2 once Model 1 exists):**
   1. **Silence test:** evaluate the model on only the quiet part of each clip before the keystroke. Accuracy clearly above chance (1/63 ≈ 1.6%) measures the leak.
-  2. **Time-ordered split:** train on the earlier presses of each key (low `index`), test on the last ones. Compare with the random split to see how much the shuffle inflates results. Built: `split_scheme: time_ordered` in `configs/data.yaml`.
+  2. **Time-ordered split:** train on the earlier presses of each key (low `index`), test on the last ones. Compare with the random split to see how much the shuffle inflates results. Built: `data.split_scheme: time_ordered` in `configs/train.yaml`.
   3. **Leave-one-environment-out:** train on three R-ASCA environments, test on the fourth. Test recordings are never heard in training. Use as the main honest evaluation (it also adds an unseen noise type).
   4. **Cross-dataset:** train on R-ASCA alphanumeric keys, test on Harrison (or the reverse). Fully separate, but also a different keyboard and microphone.
   5. **Own recordings (real fix):** several sessions per key, session ID in the file name, and no session in both train and test.
