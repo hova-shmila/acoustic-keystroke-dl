@@ -8,8 +8,8 @@ Washing Machine (911 samples)
 Dishwasher (918 samples)
 
 Origin Hardware: The R-ASCA dataset was recorded on a MacBook Pro (14-inch, M3) using its built-in internal microphone.
-partitions: train / validation / test: Pre-divided audio/spectrogram splits: 70% / 15% / 15%  
-tresholds: Holds the energy thresholds or detection parameters used during peak extraction to isolate individual key clicks from the continuous recordings
+partitions: train / validation / test, pre-divided by the authors. The paper says 70/15/15; the repo is ~66.5/13/20.5 (see Phase 2, Step 2).
+tresholds: the final energy threshold the authors' segmentation reached for each recording (see Phase 2, Step 1). Not used.
 
 Second dataset: Harrison et al. 2023 (Paper A's "Phone" and "Zoom", Paper B's "Practical"), already included in the same folder as `practical/`: 1,788 clips (897 Phone + 891 Zoom), 36 keys (a–z, 0–9), MacBook Pro 16" (2021).
 
@@ -77,7 +77,7 @@ Download into `data/raw/` (git-ignored). Clone the reference repos outside `src/
 
 ### Step 1: Data Structuring
 * **Location:** the dataset path is set in `configs/data.yaml` (`raw_root`). Code reads it from there and never hard-codes it.
-* **Already segmented:** each `.wav` is one keystroke. The continuous recordings are not in the repo, so no segmentation step is needed. `tresholds/` holds unlabelled numbers from the authors' segmentation and is not used.
+* **Already segmented:** each `.wav` is one keystroke. The continuous recordings are not in the repo, so no segmentation step is needed. `tresholds/` holds the final energy threshold the authors' segmentation reached for each recording (one number per line, no labels) and is not used.
 * **Use the four `custom_*` folders (R-ASCA) and `practical` (Harrison).** The same `train/val/test` folders also contain `mka` and `noiseless`, which are not used.
 * **Harrison (`practical/`):** 22,000 Hz mono, already cut, 36 keys. Phone and Zoom share one folder and differ only by file prefix: `mac_live_*` = Phone, `mac_zoom_*` = Zoom. R-ASCA files also start with `mac_live_`, so the dataset is identified by folder, not by prefix. Keep Phone and Zoom as separate sets, as Paper A does.
 * **Shared labels:** one key-to-index mapping for both datasets. Only the 36 alphanumeric keys exist in both, so any experiment that mixes the datasets uses 36 classes.
@@ -110,7 +110,7 @@ Download into `data/raw/` (git-ignored). Clone the reference repos outside `src/
 
 * The paper states 70/15/15. The repo's split is about 66.5/13/20.5.  We will check this difference later; for now, using the repo as-is. (Explained: the split is done per key and rounded down, e.g. 15 presses → 10/2/3. See "Later Fixes" at the end of this file.)
 * The test set has about 3 clips per key per environment, so per-environment accuracy is noisy. Report mean ± std over several seeds.
-* The Dataset filter by environment, so it can build the three training sets needed for the asymmetric-generalization test: **clean only**, **noisy only** (3 noisy environments) and **all four**.
+* The Dataset filters by environment, so it can build the three training sets needed for the asymmetric-generalization test: **clean only**, **noisy only** (3 noisy environments) and **all four**. Done: `subsets` in `configs/data.yaml` (see Step 5).
 
 ### Step 3: Handling Clip Length
 Clips have different lengths, and the length depends on the environment:
@@ -125,12 +125,12 @@ Clips have different lengths, and the length depends on the environment:
 
 * **Fix the waveform length before the spectrogram**, using the same length for every environment and both datasets. Otherwise clip length tells the model which environment it is in.
 * Recommended: 8,064 samples (0.367 s). With `n_fft=512` and `hop_length=128`, this gives exactly 64 time frames, so the 64×64 spectrogram needs no crop or pad.
-* **Longer clips:** crop a window centered on the energy peak (the keystroke), not from the start.
-* **Shorter clips:** pad the waveform with zeros (silence) on both sides.
+* **Why clips look like this:** the authors cut each clip from 5,000 samples before their detected peak to 4,000–5,500 after (per R-ASCA environment; Harrison: 10,000 on each side), then trimmed leading/trailing silence. So the keystroke sits ~40–46% into the clip and lengths vary.
+* **Done (`scripts/preprocess.py`, `segmentation/peaks.py`):** find the peak of a moving-average energy curve (256 samples), place it 3,300 samples (0.15 s) from the window start, and slide the window back inside the clip when it would run past an edge. 1,840 clips end up with the peak elsewhere than 0.15 s (slid or padded). Clips shorter than 8,064 samples are zero-padded evenly on both sides (131 clips). Output: `waveforms.npy` (5,335 × 8,064) + `manifest_processed.csv`. Settings in `preprocess` in `configs/data.yaml`.
 * **Do not pad after the log.** The reference code pads the log-mel spectrogram with zeros, but log(0 power) is a large negative number, so a 0 in log space looks like loud energy rather than silence.
 * The fixed length, `n_fft`, `hop_length` and `n_mels` go in a config file.
 * **Decision: data is used as-is.** All 5,335 clips are kept; the window is placed on the energy peak (`segmentation/peaks.py`). Needed anyway to compare with Paper B, whose numbers include the same clips.
-* **Checked by ear (peak check, Oct 2026):** most clips have a clear keystroke (median peak 18–44 dB above the clip's background). Weak clips (< 10 dB) are almost all in R-ASCA's noisy environments: clean 5, dishwasher 15, outdoor 50, washing machine 117 (37 of them in test). Harrison: none.
+* **Checked by ear (one-off peak check, Oct 2026; the tool was removed afterwards):** most clips have a clear keystroke (median peak 18–44 dB above the clip's background). Weak clips (< 10 dB) are almost all in R-ASCA's noisy environments: clean 5, dishwasher 15, outdoor 50, washing machine 117 (37 of them in test). Harrison: none.
 * **Quiet keys, not only bad clips:** in Clean, `up`, `backslash`, `bracketclose`, `delete`, `down`, `right` are ~10–12 dB softer than letters, and noisy-environment background is ~8 dB louder than Clean, so these keys sit just above the noise. Some weak clips still have an audible keystroke; others contain only noise (label noise from the authors' segmentation, see "Later Fixes"). In those, the peak may land on noise, sometimes at the clip edge.
 * **Consequences for later phases:** `per_clip` normalization removes loudness, which is real information about quiet keys; test `global` against it. Report accuracy per key. For the LLM corrector, pass top-k candidates so context can choose among quiet keys; `delete` is an edit, not a character.
 
@@ -144,6 +144,7 @@ Clips have different lengths, and the length depends on the environment:
 * `build_dataset(...)` / `KeystrokeDataset` (`data/dataset.py`): waveform → (time shift) → log-mel → normalize → (masks). Items are a `(1, 64, 64)` spectrogram + class index. Computed on the fly (~0.5 ms per clip); nothing augmented is stored.
 * **Augmentation, train split only** (`augmentation` in `configs/features.yaml`; `build_dataset` refuses it for val/test): circular time shift up to ±15% of the waveform; 2 time + 2 frequency masks, each with p = 0.4, width 1–6 bins.
 * Masks are applied **after** normalization and filled with 0 (= the mean). A 0 in log-mel space before normalization is a loud value, not silence.
+* **Authors' version, for comparison** (`KeystrokeDetection/src/utils/loading.py`): circular time shift of 0 to +30% (one direction only); 2 frequency + 2 time masks with p = 0.4 and widths up to 3–6; `log2` then pad/crop the spectrogram to 64×64 (padding after the log); waveform z-score with one mean/std per dataset read from `waveform_stats_*.csv` (not documented whether train-only).
 * **Subsets** (`subsets` in `configs/data.yaml`, `data/subsets.py`): `rasca_clean`, `rasca_noisy` (outdoor, dishwasher, washing_machine), `rasca_all`, `harrison_phone`, `harrison_zoom`, crossed with class set (`alnum36` / `all63`) and split. Filters use the manifest environment names (`clean`, `outdoor`, …), not the `custom_*` folder names. A key keeps the same index in both class sets, so `alnum36` needs no remapping.
 
 ### Step 6: Dealing with the Small Dataset
@@ -158,11 +159,26 @@ Clips have different lengths, and the length depends on the environment:
 8. **More data (later, optional):** record extra sessions on your own keyboard.
 
 Change one thing per experiment, so the effect of each option can be measured.
+* **Decision:** only augmentation (option 1) is built in Phase 2. Options 2–8 are experiments, so they are built in Phase 3, one at a time, against the working baseline.
+
+### Phase 2 status
+* **Done:** Steps 1–5 (manifest, splits, fixed-length clips, log-mel, train-only stats, Dataset + augmentation, subsets); data checked by ear and kept as-is (Step 3).
+* **Left:**
+  1. Look at spectrograms in a notebook: a few clips per environment, clean vs augmented, `per_clip` vs `global`.
+  2. Gaussian noise at set SNRs for the Paper A reproduction (Plan step 1). Check EchoCrypt's code first for the noise levels and where they add it. Only needed for Paper A; R-ASCA has real noise.
+  3. Package for Colab: Colab needs only the repo + `waveforms.npy`, `manifest_processed.csv` and `stats/` from `data/processed/`, not the raw audio. Add a Colab setup section here.
+  4. (Optional, needed for the Phase 3 leakage checks) time-ordered split option and pre-keystroke silence clips ("Later Fixes").
 
 
 ---
 
 ## Phase 3: Model 1 — Training on Individual Keystrokes
+
+### Before starting
+* **Compute:** no GPU on the local machine (`torch.cuda.is_available()` is False); training runs on Google Colab. Local runs only for small smoke tests.
+* **Baseline first:** a small CNN (or CoAtNet-0) on `rasca_all` × `alnum36` to prove the train/eval loop end to end, before CoAtNet-3 (~76M parameters vs ~1.4–2.4k training clips; use pretrained `timm` weights, `timm` not installed yet).
+* **Run logging** (config + metrics per run, as the Rules require) is built together with the first training script.
+* **First experiment:** `per_clip` vs `global` normalization (loudness matters for quiet keys, see Phase 2, Step 3).
 
 ### Step 1: Model Architecture Definition
 * Instantiate **CoAtNet-3** (or **MOAT-Large**) as the primary classifier.
