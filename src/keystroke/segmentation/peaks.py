@@ -13,6 +13,11 @@ def find_peak(x: np.ndarray, window: int) -> int:
     return int(np.argmax(energy_curve(x, window)))
 
 
+def contrast_db(energy: np.ndarray, peak: int) -> float:
+    """How far the peak rises above the clip's typical level: 10*log10(energy[peak] / median energy)."""
+    return float(10 * np.log10(energy[peak] / (np.median(energy) + 1e-20) + 1e-20))
+
+
 def cut_window(x: np.ndarray, peak: int, pre_peak: int, length: int) -> tuple[np.ndarray, int, int, int]:
     """Cut `length` samples with the peak ideally `pre_peak` from the start.
 

@@ -10,7 +10,8 @@ For each row of <processed_dir>/manifest.csv:
 Writes, in <processed_dir>:
   waveforms.npy          float32 array (N, clip_samples), row i = manifest row i
   manifest_processed.csv the manifest plus row, peak_sample, start, peak_in_window,
-                         pad_left, pad_right
+                         pad_left, pad_right, contrast_db (peak energy over the
+                         clip's median energy, dB; low = weak or masked keystroke)
 
 No normalization is done here; statistics must come from the train split later.
 
@@ -26,7 +27,7 @@ import pandas as pd
 import soundfile as sf
 import yaml
 
-from keystroke.segmentation.peaks import cut_window, find_peak
+from keystroke.segmentation.peaks import contrast_db, cut_window, energy_curve
 
 
 def main() -> None:
@@ -43,7 +44,7 @@ def main() -> None:
 
     df = pd.read_csv(manifest_path)
     waves = np.zeros((len(df), p["clip_samples"]), dtype=np.float32)
-    peaks, starts, pads_left, pads_right = [], [], [], []
+    peaks, starts, pads_left, pads_right, contrasts = [], [], [], [], []
 
     for i, path in enumerate(df["path"]):
         x, sr = sf.read(str(path), dtype="float32")
@@ -52,12 +53,14 @@ def main() -> None:
         if x.ndim != 1:
             raise ValueError(f"{path}: expected mono, got shape {x.shape}")
 
-        peak = find_peak(x, p["energy_window"])
+        energy = energy_curve(x, p["energy_window"])
+        peak = int(np.argmax(energy))
         waves[i], start, pad_l, pad_r = cut_window(x, peak, p["pre_peak_samples"], p["clip_samples"])
         peaks.append(peak)
         starts.append(start)
         pads_left.append(pad_l)
         pads_right.append(pad_r)
+        contrasts.append(round(contrast_db(energy, peak), 2))
 
     df.insert(0, "row", np.arange(len(df)))
     df["peak_sample"] = peaks
@@ -65,6 +68,7 @@ def main() -> None:
     df["peak_in_window"] = df["peak_sample"] - df["start"]
     df["pad_left"] = pads_left
     df["pad_right"] = pads_right
+    df["contrast_db"] = contrasts
 
     np.save(out_dir / "waveforms.npy", waves) # Every processed clip in one NumPy array of shape (5335, 8064): 5,335 clips × 8,064 samples each
     df.to_csv(out_dir / "manifest_processed.csv", index=False)
