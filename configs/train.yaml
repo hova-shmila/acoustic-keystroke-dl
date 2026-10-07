@@ -18,8 +18,8 @@ model:
 train:                      # Paper B settings (CLAUDE.md, Phase 3, Step 2)
   loss: cross_entropy
   optimizer: adamw
-  lr: 5.0e-4
-  weight_decay: 0.01        # AdamW default; not stated in the paper
+  lr: 1.0e-4                # authors' run script (paper gives no value)
+  weight_decay: 0.05        # authors' run script (paper gives no value)
   batch_size: 16
   scheduler: cosine_warm_restarts
   max_epochs: 1100

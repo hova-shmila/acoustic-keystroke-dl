@@ -8,7 +8,8 @@ source:
   commit: 1ef4724d175afc3e7d3817db5cc702f438c39005   # 2026-01-07, "Code cleanup"
   dest: data/raw/KeystrokeDetection
 
-# The R-ASCA folder (the one containing train/, val/, test/), inside source.dest.
+# The folder containing train/, val/, test/ inside source.dest. Despite its name it
+# holds every dataset the authors used, not only R-ASCA (see `datasets` below).
 raw_root: data/raw/KeystrokeDetection/R-ASCA
 
 splits: [train, val, test]
@@ -20,13 +21,13 @@ processed_dir: data/processed
 
 # Fixed-length waveform window cut by preprocess.py.
 preprocess:
-  sample_rate: 22000        # every clip in both datasets is 22 kHz mono
+  sample_rate: 22000        # all clips are 22 kHz mono except noiseless (44.1 kHz), which is resampled to this
   clip_samples: 8064        # 0.367 s; with n_fft=512, hop=128 -> 64 frames
   pre_peak_samples: 3300    # target 0.15 s before the energy peak; window slides to stay inside the clip
   energy_window: 256        # samples in the moving window used to find the peak
 
 # Folder name in the repo -> environment name used in the papers.
-# The repo also contains mka/ and noiseless/; they are not used.
+# mka and noiseless have one environment each, named like the dataset.
 datasets:
   r_asca:
     folders:
@@ -44,7 +45,24 @@ datasets:
       mac_live: phone
       mac_zoom: zoom
 
-# Row subsets for the experiments. A subset picks rows by dataset and environment;
+  mka:          # Rawf et al. 2024, MacBook part of a multi-keyboard collection; 61 keys
+    folders:
+      mka: mka
+
+  noiseless:    # Duy, Kaggle (CSA Singapore AI CTF); 42 keys, 44.1 kHz
+    folders:
+      noiseless: noiseless
+
+# Folder names that mean the same physical key are stored under one name in the
+# manifest `key` column (the original folder name stays in `raw_key`).
+# A MacBook has one control key: R-ASCA calls it ctrl, mka calls it lctrl.
+# (The authors' code keeps them as two classes.) fn and start (mka only) are in
+# no class set, so they stay in the manifest but are never selected.
+key_aliases:
+  lctrl: ctrl
+
+# Row subsets for the experiments. A subset picks rows by dataset and environment
+# ({dataset, environments}), or combines several such parts (`include: [...]`);
 # the class set (alnum36 / all63, configs/labels.yaml) and the split are chosen
 # separately, so one subset gives train, val and test sets.
 # Asymmetric generalization (Paper B): train on rasca_clean / rasca_noisy / rasca_all,
@@ -55,3 +73,24 @@ subsets:
   rasca_noisy:    {dataset: r_asca, environments: [outdoor, dishwasher, washing_machine]}
   harrison_phone: {dataset: harrison, environments: [phone]}
   harrison_zoom:  {dataset: harrison, environments: [zoom]}
+  mka:            {dataset: mka, environments: [mka]}
+  noiseless:      {dataset: noiseless, environments: [noiseless]}
+  # The authors' training groups (KeystrokeDetection/src/constants/loading.py, DATASET_GROUPS):
+  # all -> public, all_w_custom -> public_rasca_clean, all_w_custom_noisy -> public_rasca_all.
+  public:
+    include:
+      - {dataset: mka, environments: [mka]}
+      - {dataset: harrison, environments: [phone, zoom]}
+      - {dataset: noiseless, environments: [noiseless]}
+  public_rasca_clean:
+    include:
+      - {dataset: mka, environments: [mka]}
+      - {dataset: harrison, environments: [phone, zoom]}
+      - {dataset: noiseless, environments: [noiseless]}
+      - {dataset: r_asca, environments: [clean]}
+  public_rasca_all:
+    include:
+      - {dataset: mka, environments: [mka]}
+      - {dataset: harrison, environments: [phone, zoom]}
+      - {dataset: noiseless, environments: [noiseless]}
+      - {dataset: r_asca, environments: [clean, outdoor, dishwasher, washing_machine]}

@@ -47,7 +47,7 @@ def main() -> None:
                 path = stats_path(stats_dir, subset, class_set, scheme)
                 save_stats(path, mean, std, feat_cfg["spectrogram"], subset=subset,
                            class_set=class_set, split="train", split_scheme=scheme, n_clips=len(rows))
-                print(f"{scheme:12s} {subset:15s} {class_set:8s} train clips {len(rows):5d}  "
+                print(f"{scheme:12s} {subset:18s} {class_set:8s} train clips {len(rows):5d}  "
                       f"mean {mean:8.3f}  std {std:7.3f}  -> {path.name}")
 
 

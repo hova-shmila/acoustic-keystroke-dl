@@ -1,7 +1,7 @@
 """Build one manifest CSV that lists every clip used by the project.
 
 Reads the dataset layout from configs/data.yaml, walks
-<raw_root>/<split>/<folder>/<key>/*.wav for the R-ASCA and Harrison folders,
+<raw_root>/<split>/<folder>/<key>/*.wav for every dataset folder listed there,
 and writes <processed_dir>/manifest.csv. The raw files are never modified.
 
 Usage:
@@ -39,6 +39,7 @@ def collect_rows(cfg: dict) -> list[dict]:
     if not raw_root.is_dir():
         raise FileNotFoundError(f"raw_root not found: {raw_root} (edit configs/data.yaml)")
 
+    aliases = cfg.get("key_aliases", {})
     rows = []
     for dataset, spec in cfg["datasets"].items():
         prefixes = spec.get("file_prefixes", {})
@@ -48,7 +49,8 @@ def collect_rows(cfg: dict) -> list[dict]:
                 if not folder_dir.is_dir():
                     raise FileNotFoundError(f"Missing folder: {folder_dir}")
                 for key_dir in sorted(p for p in folder_dir.iterdir() if p.is_dir()):
-                    key = key_dir.name
+                    raw_key = key_dir.name
+                    key = aliases.get(raw_key, raw_key)
                     for wav in sorted(key_dir.glob("*.wav")):
                         info = sf.info(str(wav))
                         env = environment_for(wav.stem, folder_env, prefixes)
@@ -60,6 +62,7 @@ def collect_rows(cfg: dict) -> list[dict]:
                             "environment": env,
                             "split": split,
                             "key": key,
+                            "raw_key": raw_key,
                             "index": index,
                             "is_alphanumeric": key in ALNUM_KEYS,
                             "n_samples": info.frames,

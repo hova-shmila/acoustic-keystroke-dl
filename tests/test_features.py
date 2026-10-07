@@ -32,7 +32,9 @@ def test_labels_cover_manifest():
     if not manifest.exists():
         pytest.skip("run scripts/build_manifest.py first")
     keys = set(pd.read_csv(manifest, dtype={"key": str})["key"])
-    assert keys == set(load_labels("all63"))
+    # every all63 key exists; the only keys outside it are mka's fn and start
+    assert keys - set(load_labels("all63")) == {"fn", "start"}
+    assert set(load_labels("all63")) <= keys
 
 
 def test_logmel_shape_and_values():
@@ -124,6 +126,26 @@ def test_subsets_and_splits():
     assert set(m.set_index("row").loc[alnum, "key"]) == set(load_labels("alnum36"))
     with pytest.raises(ValueError):
         select_rows(m, {"dataset": "r_asca", "environments": ["custom_mac"]}, "all63", "train")
+
+
+def test_combined_subsets():
+    m = _manifest_or_skip()
+    subsets = DATA["subsets"]
+    def train(name, class_set="all63"):
+        return set(select_rows(m, subsets[name], class_set, "train"))
+    # the authors' groups are unions of the single-dataset subsets
+    public = train("mka") | train("harrison_phone") | train("harrison_zoom") | train("noiseless")
+    assert train("public") == public
+    assert train("public_rasca_clean") == public | train("rasca_clean")
+    assert train("public_rasca_all") == public | train("rasca_all")
+    # lctrl (mka) is stored as ctrl; fn and start are in no class set
+    mka = m[m["dataset"] == "mka"]
+    assert "lctrl" not in set(mka["key"]) and (mka["raw_key"] == "lctrl").any()
+    assert not set(m.set_index("row").loc[list(train("mka")), "key"]) & {"fn", "start"}
+    # noiseless is resampled from 44.1 kHz to 22 kHz
+    noiseless = m[m["dataset"] == "noiseless"]
+    assert (noiseless["sample_rate"] == 44100).all()
+    assert (noiseless["n_samples_resampled"] < noiseless["n_samples"]).all()
 
 
 def test_stats_round_trip(tmp_path):

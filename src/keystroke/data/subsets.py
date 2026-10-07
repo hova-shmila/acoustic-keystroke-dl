@@ -38,23 +38,30 @@ def time_ordered_split(manifest: pd.DataFrame) -> pd.Series:
     return out
 
 
+def subset_parts(subset: dict) -> list[dict]:
+    """The {dataset, environments} parts of a subset: itself, or its `include` list."""
+    return subset["include"] if "include" in subset else [subset]
+
+
 def select_rows(manifest: pd.DataFrame, subset: dict, class_set: str, split: str,
                 labels_path: str | Path = "configs/labels.yaml", split_scheme: str = "repo") -> np.ndarray:
     """Row indices (into waveforms.npy) of one split of a subset, keeping only keys in class_set.
 
-    `subset` is one entry of `subsets` in configs/data.yaml:
-    {dataset: ..., environments: [...]}.
+    `subset` is one entry of `subsets` in configs/data.yaml: {dataset: ..., environments: [...]},
+    or {include: [{dataset: ..., environments: [...]}, ...]} to combine datasets.
     """
     if split_scheme not in SPLIT_SCHEMES:
         raise ValueError(f"split_scheme must be one of {SPLIT_SCHEMES}, got '{split_scheme}'")
     split_col = "split" if split_scheme == "repo" else "split_time_ordered"
-    known = set(manifest["environment"][manifest["dataset"] == subset["dataset"]])
-    unknown = set(subset["environments"]) - known
-    if unknown:
-        raise ValueError(f"No {subset['dataset']} rows for environments {sorted(unknown)}")
+    in_subset = pd.Series(False, index=manifest.index)
+    for part in subset_parts(subset):
+        known = set(manifest["environment"][manifest["dataset"] == part["dataset"]])
+        unknown = set(part["environments"]) - known
+        if unknown:
+            raise ValueError(f"No {part['dataset']} rows for environments {sorted(unknown)}")
+        in_subset |= (manifest["dataset"] == part["dataset"]) & manifest["environment"].isin(part["environments"])
     mask = (
-        (manifest["dataset"] == subset["dataset"])
-        & manifest["environment"].isin(subset["environments"])
+        in_subset
         & (manifest[split_col] == split)
         & manifest["key"].isin(load_labels(class_set, labels_path))
     )
