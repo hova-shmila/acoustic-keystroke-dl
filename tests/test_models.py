@@ -1,0 +1,83 @@
+import pytest
+import torch
+from torch.utils.data import DataLoader, TensorDataset
+
+from keystroke.eval.runs import Run
+from keystroke.models import build_model, count_parameters
+from keystroke.models.training import (load_checkpoint, make_loss, make_optimizer, make_scheduler, rng_state,
+                                       save_checkpoint, seed_everything, set_rng_state, train_one_epoch)
+
+TRAIN = {"loss": "cross_entropy", "optimizer": "adamw", "lr": 1e-3, "weight_decay": 0.05,
+         "scheduler": "cosine_warm_restarts", "scheduler_t0": 2, "scheduler_t_mult": 1, "min_lr": 1e-7}
+MODEL = {"name": "small_cnn", "params": {"channels": [4, 8], "dropout": 0.3}}
+
+
+def test_small_cnn_output_shape():
+    model = build_model({"name": "small_cnn"}, n_classes=36)
+    assert model(torch.zeros(2, 1, 64, 64)).shape == (2, 36)
+    assert 100_000 < count_parameters(model) < 5_000_000
+
+
+def test_unknown_model_name():
+    with pytest.raises(ValueError, match="Unknown model"):
+        build_model({"name": "nope"}, n_classes=3)
+
+
+def _setup(tmp_path):
+    """A tiny model + data whose training uses every random source (shuffle, dropout, augmentation)."""
+    seed_everything(0)
+    data = TensorDataset(torch.randn(24, 1, 16, 16), torch.randint(0, 3, (24,)))
+    gen = torch.Generator().manual_seed(0)
+    loader = DataLoader(data, batch_size=8, shuffle=True, generator=gen)
+    model = build_model(MODEL, n_classes=3)
+    opt = make_optimizer(model, TRAIN)
+    return model, opt, make_scheduler(opt, TRAIN), torch.amp.GradScaler("cpu", enabled=False), loader, gen
+
+
+def _epoch(model, opt, sched, scaler, loader):
+    train_one_epoch(model, loader, make_loss(TRAIN), opt, scaler, torch.device("cpu"), amp=False)
+    sched.step()
+
+
+def test_resume_from_checkpoint_matches_uninterrupted_training(tmp_path):
+    model, opt, sched, scaler, loader, gen = _setup(tmp_path)
+    for _ in range(3):
+        _epoch(model, opt, sched, scaler, loader)
+    expected = {k: v.clone() for k, v in model.state_dict().items()}
+
+    model, opt, sched, scaler, loader, gen = _setup(tmp_path)
+    _epoch(model, opt, sched, scaler, loader)
+    save_checkpoint(tmp_path / "last.pt", {"model": model.state_dict(), "optimizer": opt.state_dict(),
+                                           "scheduler": sched.state_dict(), "rng": rng_state(gen)})
+    torch.manual_seed(123)  # a fresh process would start from other random states
+
+    model, opt, sched, scaler, loader, gen = _setup(tmp_path)
+    state = load_checkpoint(tmp_path / "last.pt", torch.device("cpu"))
+    model.load_state_dict(state["model"])
+    opt.load_state_dict(state["optimizer"])
+    sched.load_state_dict(state["scheduler"])
+    set_rng_state(state["rng"], gen)
+    for _ in range(2):
+        _epoch(model, opt, sched, scaler, loader)
+    for k, v in model.state_dict().items():
+        assert torch.equal(v, expected[k]), k
+    assert not (tmp_path / "last.pt.tmp").exists()
+
+
+def test_run_resume_and_rewind(tmp_path):
+    cfg = {"run": {"name": "r", "root": str(tmp_path), "seed": 0},
+           "data": {"subset": "s", "class_set": "alnum36", "split_scheme": "repo"},
+           "model": {"name": "small_cnn"}, "evaluate": {}}
+    features = {"normalization": {"mode": "per_clip"}}
+    run = Run.start(cfg, {}, features)
+    for epoch, loss in [(1, 2.0), (2, 1.0), (3, 1.5)]:
+        run.log_epoch(epoch=epoch, val_loss=loss)
+    run.finish("stopped")
+
+    resumed = Run.resume(run.dir)
+    assert resumed.info["status"] == "running" and len(resumed.info["resumed"]) == 1
+    assert len(resumed.epochs) == 3
+    resumed.rewind(1)
+    assert resumed.info["epochs_run"] == 1 and resumed.info["best_epoch"] == 1
+    resumed.log_epoch(epoch=2, val_loss=0.5)
+    assert resumed.info["best_epoch"] == 2 and resumed.info["best_val_loss"] == 0.5

@@ -1,0 +1,192 @@
+"""Train Model 1 (keystroke classifier) and evaluate it on the test split.
+
+Reads configs/train.yaml (+ data.yaml, features.yaml), trains with AdamW, a cosine
+warm-restart schedule, early stopping on val loss and (on GPU) mixed precision, then
+loads the best epoch and evaluates every set in `evaluate.subsets`. Everything is
+logged to a run folder (eval/runs.py): config, per-epoch history, metrics, dashboards.
+
+Checkpoints go to <run folder>/checkpoints/: last.pt (full state, for resuming) and
+best.pt (weights of the epoch with the lowest val loss).
+
+Usage:
+    python scripts/train.py [--config configs/train.yaml] [--set key=value ...]
+    python scripts/train.py --resume results/runs/<run_id>
+
+--set changes one value of train.yaml for this run (recorded in the run's config.yaml), e.g.
+    --set data.max_clips=200 train.max_epochs=5 train.num_workers=0 run.name=smoke
+--resume continues a run from its last.pt with the config saved in that run folder.
+"""
+
+import argparse
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+import yaml
+from torch.utils.data import DataLoader, Subset
+
+from keystroke.data.dataset import build_dataset
+from keystroke.data.labels import load_labels
+from keystroke.data.subsets import load_manifest
+from keystroke.eval.metrics import summary_metrics
+from keystroke.eval.runs import Run
+from keystroke.features.augment import Augment
+from keystroke.features.normalize import Normalizer
+from keystroke.models import build_model, count_parameters
+from keystroke.models.training import (load_checkpoint, make_loss, make_optimizer, make_scheduler, predict,
+                                       rng_state, save_checkpoint, seed_everything, set_rng_state,
+                                       train_one_epoch)
+
+
+def apply_overrides(cfg: dict, overrides: list[str]) -> None:
+    """--set a.b=value: value is parsed as YAML; the key must already exist (catches typos)."""
+    for item in overrides:
+        key, sep, value = item.partition("=")
+        if not sep:
+            raise ValueError(f"--set expects key=value, got '{item}'")
+        *parents, last = key.split(".")
+        node = cfg
+        for p in parents:
+            node = node[p]
+        if last not in node:
+            raise KeyError(f"--set: '{key}' is not in train.yaml")
+        node[last] = yaml.safe_load(value)
+
+
+def make_loader(ds, batch_size: int, num_workers: int, device: torch.device,
+                shuffle: bool = False, generator: torch.Generator | None = None) -> DataLoader:
+    return DataLoader(ds, batch_size=batch_size, shuffle=shuffle, generator=generator,
+                      num_workers=num_workers, pin_memory=device.type == "cuda",
+                      persistent_workers=num_workers > 0)
+
+
+def train(run: Run) -> None:
+    cfg, data_cfg, feat_cfg = run.config["train"], run.config["data"], run.config["features"]
+    tr, dc = cfg["train"], cfg["data"]
+    seed = cfg["run"]["seed"]
+    seed_everything(seed)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    amp = bool(tr["amp"]) and device.type == "cuda"
+
+    processed = Path(data_cfg["processed_dir"])
+    manifest = load_manifest(processed)
+    waves = np.load(processed / "waveforms.npy")
+    labels = load_labels(dc["class_set"])
+    normalizer = Normalizer.from_config(feat_cfg, dc["subset"], dc["class_set"], dc["split_scheme"])
+    # No generator: augmentation draws from torch's global RNG, which the DataLoader reseeds
+    # in each worker every epoch from `loader_gen`. A fixed generator would be copied into
+    # every worker unchanged and repeat the same shifts and masks each epoch.
+    augment = Augment.from_config(feat_cfg["augmentation"])
+    common = dict(manifest=manifest, waves=waves, subsets_cfg=data_cfg["subsets"], features_cfg=feat_cfg,
+                  class_set=dc["class_set"], normalizer=normalizer, split_scheme=dc["split_scheme"])
+    train_ds = build_dataset(subset=dc["subset"], split="train", augment=augment, **common)
+    val_ds = build_dataset(subset=dc["subset"], split="val", **common)
+    if dc.get("max_clips"):
+        pick = np.random.default_rng(seed)
+        train_ds, val_ds = (Subset(ds, pick.choice(len(ds), min(dc["max_clips"], len(ds)), replace=False).tolist())
+                            for ds in (train_ds, val_ds))
+
+    loader_gen = torch.Generator().manual_seed(seed)
+    workers = tr["num_workers"]
+    train_loader = make_loader(train_ds, tr["batch_size"], workers, device, shuffle=True, generator=loader_gen)
+    val_loader = make_loader(val_ds, tr["batch_size"], workers, device)
+
+    model = build_model(cfg["model"], len(labels)).to(device)
+    optimizer, loss_fn = make_optimizer(model, tr), make_loss(tr)
+    scheduler = make_scheduler(optimizer, tr)
+    scaler = torch.amp.GradScaler(device.type, enabled=amp)
+
+    ckpt_dir = run.dir / "checkpoints"
+    start_epoch, best_val, bad_epochs, done = 1, float("inf"), 0, False
+    if (ckpt_dir / "last.pt").exists():
+        state = load_checkpoint(ckpt_dir / "last.pt", device)
+        model.load_state_dict(state["model"])
+        optimizer.load_state_dict(state["optimizer"])
+        scheduler.load_state_dict(state["scheduler"])
+        scaler.load_state_dict(state["scaler"])
+        set_rng_state(state["rng"], loader_gen)
+        start_epoch, best_val, bad_epochs, done = (state["epoch"] + 1, state["best_val_loss"],
+                                                   state["bad_epochs"], state["done"])
+        run.rewind(state["epoch"])
+        print(f"Resumed from epoch {state['epoch']} (best val loss {best_val:.4f})")
+    elif run.epochs:
+        raise RuntimeError(f"{run.dir} has logged epochs but no checkpoints/last.pt; cannot resume")
+
+    print(f"{cfg['model']['name']}: {count_parameters(model):,} parameters | device {device} | "
+          f"train {len(train_ds)} clips, val {len(val_ds)} clips, {len(labels)} classes")
+
+    def checkpoint(epoch: int) -> None:
+        save_checkpoint(ckpt_dir / "last.pt", {
+            "epoch": epoch, "model": model.state_dict(), "optimizer": optimizer.state_dict(),
+            "scheduler": scheduler.state_dict(), "scaler": scaler.state_dict(),
+            "best_val_loss": best_val, "bad_epochs": bad_epochs, "done": done, "rng": rng_state(loader_gen)})
+
+    for epoch in range(start_epoch, tr["max_epochs"] + 1):
+        if done:
+            break
+        t0 = time.time()
+        lr = optimizer.param_groups[0]["lr"]
+        fit = train_one_epoch(model, train_loader, loss_fn, optimizer, scaler, device, amp)
+        scheduler.step()
+        y_val, p_val = predict(model, val_loader, device, amp)
+        val = summary_metrics(y_val, p_val, cfg["evaluate"]["top_k"], cfg["evaluate"]["ece_bins"])
+        k = f"top{cfg['evaluate']['top_k']}"
+        run.log_epoch(epoch=epoch, train_loss=fit["loss"], val_loss=val["loss"], train_top1=fit["top1"],
+                      val_top1=val["top1"], **{f"val_{k}": val[k]}, val_f1_macro=val["f1_macro"],
+                      lr=lr, epoch_time_s=round(time.time() - t0, 2))
+
+        if val["loss"] < best_val:
+            best_val, bad_epochs = val["loss"], 0
+            save_checkpoint(ckpt_dir / "best.pt", {"epoch": epoch, "model": model.state_dict()})
+        else:
+            bad_epochs += 1
+        done = bad_epochs >= tr["early_stopping_patience"] or epoch == tr["max_epochs"]
+        print(f"epoch {epoch:4d}  train loss {fit['loss']:.4f} top1 {fit['top1']:.3f}  "
+              f"val loss {val['loss']:.4f} top1 {val['top1']:.3f} {k} {val[k]:.3f}  "
+              f"lr {lr:.2e}  {time.time() - t0:.1f}s" + ("  *" if bad_epochs == 0 else ""))
+        if done or epoch % tr["checkpoint_every"] == 0:
+            checkpoint(epoch)
+    if bad_epochs >= tr["early_stopping_patience"]:
+        print(f"Early stopping: no lower val loss for {bad_epochs} epochs")
+
+    # --- evaluation with the best epoch ---
+    best = load_checkpoint(ckpt_dir / "best.pt", device)
+    model.load_state_dict(best["model"])
+    ev = cfg["evaluate"]
+    by_row = manifest.set_index("row")
+    for subset in ev["subsets"]:
+        ds = build_dataset(subset=subset, split=ev["split"], **common)
+        y, probs = predict(model, make_loader(ds, tr["batch_size"], workers, device), device, amp)
+        meta = by_row.loc[ds.rows, ["sample_id", "environment", "contrast_db"]]
+        result = run.log_eval(f"{ev['split']}_{subset}", subset, ev["split"], labels, y, probs, meta)
+        o = result["overall"]
+        print(f"{ev['split']} {subset} (best epoch {best['epoch']}): {o['n']} clips  top1 {o['top1']:.3f}  "
+              f"top{ev['top_k']} {o[f'top{ev['top_k']}']:.3f}  macro F1 {o['f1_macro']:.3f}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--config", default="configs/train.yaml")
+    parser.add_argument("--data-config", default="configs/data.yaml")
+    parser.add_argument("--features-config", default="configs/features.yaml")
+    parser.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE", help="override a train.yaml value")
+    parser.add_argument("--resume", metavar="RUN_DIR", help="continue this run folder from its last.pt")
+    args = parser.parse_args()
+
+    if args.resume:
+        if args.set:
+            parser.error("--set cannot be combined with --resume: a resumed run keeps its own config")
+        run = Run.resume(args.resume)
+    else:
+        train_cfg = yaml.safe_load(Path(args.config).read_text())
+        apply_overrides(train_cfg, args.set)
+        run = Run.start(train_cfg, yaml.safe_load(Path(args.data_config).read_text()),
+                        yaml.safe_load(Path(args.features_config).read_text()))
+    print(f"Run folder: {run.dir}")
+    with run:
+        train(run)
+
+
+if __name__ == "__main__":
+    main()

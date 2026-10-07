@@ -1,7 +1,8 @@
 # Datasets and outputs are never committed
 data/*
 !data/.gitkeep
-results/
+results/*
+!results/.gitkeep
 checkpoints/
 wandb/
 

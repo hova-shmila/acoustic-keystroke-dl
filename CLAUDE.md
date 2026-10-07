@@ -194,7 +194,16 @@ Change one thing per experiment, so the effect of each option can be measured.
 * **Compute:** no GPU on the local machine (`torch.cuda.is_available()` is False); training runs on Google Colab. Local runs only for small smoke tests.
 * **Baseline first:** a small CNN (or CoAtNet-0) on `rasca_all` × `alnum36` to prove the train/eval loop end to end, before CoAtNet-3 (~76M parameters, trained from scratch as in Paper B; pretrained weights are a later experiment, ROADMAP Extension 5).
 * **Run logging: done** (see "Runs and dashboards" below).
+* **Training script: done** (see "Training script" below). Smoke-tested on CPU only; not yet run on Colab or on the full data.
 * **First experiment:** `per_clip` vs `global` normalization (loudness matters for quiet keys, see Phase 2, Step 3).
+
+### Training script
+* `python scripts/train.py [--config configs/train.yaml] [--set key=value ...]`: trains, then loads the best epoch (lowest val loss) and evaluates every `evaluate.subsets` set through `Run.log_eval`. `--set` overrides one train.yaml value for this run (key must exist; recorded in the run's config.yaml).
+* **Models:** `MODELS` registry in `models/__init__.py`; `model.name` picks one, `model.params` go to its constructor. `small_cnn` (`models/small_cnn.py`): 4 stages of 2× conv3x3-BN-ReLU + max pool, global average pool, dropout, linear; 1.18M parameters. CoAtNet-3 will be one more registry entry.
+* **Loop** (`models/training.py`): AdamW, `CosineAnnealingWarmRestarts` stepped per epoch (T_0 = 20, T_mult = 1, eta_min = 1e-7: the cosine part of the authors' "chained" scheduler; their PolynomialLR decay is not used), AMP on GPU only, early stopping on val loss. Per epoch: train loss/top-1, val loss/top-1/top-5/macro F1, lr, epoch time.
+* **Checkpoints** in `<run folder>/checkpoints/`: `last.pt` (model, optimizer, scheduler, AMP scaler, early-stopping state, all RNG states; every `train.checkpoint_every` epochs, written atomically) and `best.pt` (weights only). `python scripts/train.py --resume <run folder>` continues with the config saved in that folder, drops epochs logged after the checkpoint (`Run.rewind`), and lists each resume in `run.json` (`resumed`). Test: resuming gives bit-identical weights to uninterrupted training.
+* **Augmentation randomness:** `Augment` uses torch's global RNG (no fixed generator), which the DataLoader reseeds per worker per epoch. A fixed generator would be copied unchanged into each worker and repeat the same shifts and masks every epoch.
+* **Smoke test** (CPU, Oct 2026): `--set run.name=smoke data.max_clips=200 train.max_epochs=5 train.num_workers=0` takes ~4 s/epoch. Train loss went 3.81 → 3.39 and val loss 3.61 → 3.56 (chance = ln 36 ≈ 3.58). A run killed after epoch 5 (with 2 workers) and resumed reached epoch 8 with one continuous history, finished as `completed`, and wrote all eval files.
 
 ### Runs and dashboards
 * **Config:** `configs/train.yaml` (run name/seed, training subset + class set + split scheme, model, optimizer settings from Step 2, evaluation sets). One variable per experiment: copy the file or edit one value, nothing else.

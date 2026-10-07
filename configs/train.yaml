@@ -11,9 +11,13 @@ data:
   subset: rasca_all         # training subset (`subsets` in configs/data.yaml)
   class_set: alnum36        # alnum36 | all63 (configs/labels.yaml)
   split_scheme: repo        # repo | time_ordered (data/subsets.py)
+  max_clips: null           # smoke tests only: a random N clips of train and of val (eval sets stay full)
 
 model:
-  name: small_cnn
+  name: small_cnn           # MODELS in src/keystroke/models/__init__.py
+  params:                   # passed to the model's constructor
+    channels: [32, 64, 128, 256]
+    dropout: 0.3
 
 train:                      # Paper B settings (CLAUDE.md, Phase 3, Step 2)
   loss: cross_entropy
@@ -21,10 +25,15 @@ train:                      # Paper B settings (CLAUDE.md, Phase 3, Step 2)
   lr: 1.0e-4                # authors' run script (paper gives no value)
   weight_decay: 0.05        # authors' run script (paper gives no value)
   batch_size: 16
-  scheduler: cosine_warm_restarts
+  scheduler: cosine_warm_restarts   # stepped once per epoch
+  scheduler_t0: 20          # epochs to the first restart (authors' "chained" scheduler)
+  scheduler_t_mult: 1       # each cycle as long as the first
+  min_lr: 1.0e-7            # authors' eta_min
   max_epochs: 1100
   early_stopping_patience: 50   # epochs without a lower val loss
   amp: true                 # mixed precision, GPU only
+  num_workers: 2            # DataLoader worker processes (0 = load in the main process)
+  checkpoint_every: 1       # save last.pt every N epochs (and always when training ends)
 
 evaluate:
   split: test

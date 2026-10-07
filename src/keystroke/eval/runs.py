@@ -18,6 +18,9 @@ Usage in a training script:
             run.log_epoch(epoch=epoch, train_loss=..., val_loss=..., ...)
         run.log_eval("test_rasca_all", subset, split, labels, y_true, probs, meta)
     # status becomes "completed", or "failed" (with the error) if an exception escapes
+
+To continue a run that was cut off: `Run.resume(run_dir)`, then `run.rewind(epoch)` to the
+epoch of the checkpoint resumed from (scripts/train.py --resume does both).
 """
 
 import json
@@ -127,6 +130,36 @@ class Run:
         dashboard.render_history(root)
         return run
 
+    @classmethod
+    def resume(cls, run_dir: str | Path) -> "Run":
+        """Reopen an existing run folder (e.g. after a Colab disconnect); its config.yaml is kept as is."""
+        run_dir = Path(run_dir)
+        if not (run_dir / "run.json").exists():
+            raise FileNotFoundError(f"{run_dir} is not a run folder (no run.json)")
+        config = yaml.safe_load((run_dir / "config.yaml").read_text())
+        info = json.loads((run_dir / "run.json").read_text())
+        run = cls(run_dir, config, info)
+        hist = run_dir / "history.csv"
+        if hist.exists() and hist.stat().st_size:
+            run.epochs = pd.read_csv(hist).to_dict("records")
+        info.update(status="running", error=None, finished=None)
+        info.setdefault("resumed", []).append({"at": _now(), **_git_info()})
+        run._save()
+        dashboard.render_history(run_dir.parent)
+        return run
+
+    def rewind(self, last_epoch: int) -> None:
+        """Drop epochs logged after `last_epoch` (the checkpoint resumed from) and recompute the best epoch."""
+        self.epochs = [e for e in self.epochs if e["epoch"] <= last_epoch]
+        pd.DataFrame(self.epochs).to_csv(self.dir / "history.csv", index=False)
+        self.info.update(epochs_run=len(self.epochs), best_epoch=None, best_val_loss=None)
+        for e in self.epochs:
+            val = e.get("val_loss")
+            if val is not None and not pd.isna(val) and (
+                    self.info["best_val_loss"] is None or val < self.info["best_val_loss"]):
+                self.info.update(best_val_loss=float(val), best_epoch=int(e["epoch"]))
+        self._save()
+
     def __enter__(self) -> "Run":
         return self
 
@@ -157,7 +190,7 @@ class Run:
         self.info["epochs_run"] = len(self.epochs)
         val = values.get("val_loss")
         if val is not None and (self.info["best_val_loss"] is None or val < self.info["best_val_loss"]):
-            self.info.update(best_val_loss=float(val), best_epoch=values["epoch"])
+            self.info.update(best_val_loss=float(val), best_epoch=int(values["epoch"]))
         self._save()
 
     def log_eval(self, name: str, subset: str, split: str, labels: list[str],
