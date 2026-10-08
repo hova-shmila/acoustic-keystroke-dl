@@ -24,6 +24,7 @@ train:                      # Paper B settings (CLAUDE.md, Phase 3, Step 2)
   optimizer: adamw
   lr: 1.0e-4                # authors' run script (paper gives no value)
   weight_decay: 0.05        # authors' run script (paper gives no value)
+  no_decay_norm_bias: false # true = no weight decay on norm layers and biases (authors' CoAtNet setup)
   batch_size: 16
   scheduler: cosine_warm_restarts   # stepped once per epoch
   scheduler_t0: 20          # epochs to the first restart (authors' "chained" scheduler)

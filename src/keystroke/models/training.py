@@ -24,7 +24,16 @@ def seed_everything(seed: int) -> None:
 def make_optimizer(model: nn.Module, cfg: dict) -> torch.optim.Optimizer:
     if cfg["optimizer"] != "adamw":
         raise ValueError(f"Unknown optimizer '{cfg['optimizer']}'")
-    return torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
+    if not cfg.get("no_decay_norm_bias", False):
+        return torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
+    # The authors' CoAtNet setup: no weight decay on norm layers and on biases (incl. the relative position bias)
+    decay, no_decay = [], []
+    for module in model.modules():
+        for name, p in module.named_parameters(recurse=False):
+            norm = isinstance(module, (nn.BatchNorm2d, nn.LayerNorm))
+            (no_decay if norm or name.endswith("bias") else decay).append(p)
+    return torch.optim.AdamW([{"params": decay, "weight_decay": cfg["weight_decay"]},
+                              {"params": no_decay, "weight_decay": 0.0}], lr=cfg["lr"])
 
 
 def make_scheduler(optimizer: torch.optim.Optimizer, cfg: dict):

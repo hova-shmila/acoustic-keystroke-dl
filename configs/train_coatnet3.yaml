@@ -1,0 +1,54 @@
+# CoAtNet-3 (Paper B) training settings: train.yaml with only the model, the weight-decay
+# grouping and checkpoint_every changed. Every run copies this file, data.yaml,
+# features.yaml and labels.yaml into its run folder (results/runs/<run_id>/config.yaml),
+# so a run can always be traced back to the exact settings it used.
+
+run:
+  name: coatnet3            # short label; folder is results/runs/<YYYYmmdd-HHMMSS>_<name>
+  root: results/runs        # all runs + the history dashboard live here (git-ignored)
+  seed: 0
+
+data:
+  subset: rasca_all         # training subset (`subsets` in configs/data.yaml)
+  class_set: alnum36        # alnum36 | all63 (configs/labels.yaml)
+  split_scheme: repo        # repo | time_ordered (data/subsets.py)
+  max_clips: null           # smoke tests only: a random N clips of train and of val (eval sets stay full)
+
+model:
+  name: coatnet             # MODELS in src/keystroke/models/__init__.py; models/coatnet.py
+  params:                   # passed to the model's constructor; 65.7M parameters
+    blocks: [2, 4, 12, 2]   # s1-s4, the paper's CoAtNet-3 (its configs never use this)
+    channels: [64, 128, 256, 512, 1024]   # s0 (stem)-s4: the authors' largest widths. The paper
+                            # gives no widths, and 76.4M is not reachable with theirs (CLAUDE.md)
+    image_size: 64          # n_mels = n_frames
+    head_size: 32
+    dropout: 0.3            # attention output and feed-forward (authors' value)
+    authors_layout: false   # true = the authors' reshapes (positions and channels mixed)
+    kaiming_init: true      # authors' init_linear
+
+train:                      # Paper B settings (CLAUDE.md, Phase 3, Step 2)
+  loss: cross_entropy
+  optimizer: adamw
+  lr: 1.0e-4                # authors' run script (paper gives no value)
+  weight_decay: 0.05        # authors' run script (paper gives no value)
+  no_decay_norm_bias: true  # true = no weight decay on norm layers and biases (authors' CoAtNet setup)
+  batch_size: 16
+  scheduler: cosine_warm_restarts   # stepped once per epoch
+  scheduler_t0: 20          # epochs to the first restart (authors' "chained" scheduler)
+  scheduler_t_mult: 1       # each cycle as long as the first
+  min_lr: 1.0e-7            # authors' eta_min
+  max_epochs: 1100
+  early_stopping_patience: 50   # epochs without a lower val loss
+  amp: true                 # mixed precision, GPU only
+  num_workers: 2            # DataLoader worker processes (0 = load in the main process)
+  checkpoint_every: 10      # save last.pt every N epochs (and always when training ends); ~0.8 GB each
+
+evaluate:
+  split: test
+  # Each subset is evaluated separately on `split`, with the stats of the training
+  # subset; results are also broken down per environment automatically.
+  subsets: [rasca_all]
+  top_k: 5                  # top-k accuracy and the k candidates saved per clip (for the LLM)
+  weak_contrast_db: 10      # clips whose peak is < this many dB above their median energy
+                            # are reported separately as "weak" (CLAUDE.md, Phase 2, Step 3)
+  ece_bins: 15              # bins for expected calibration error

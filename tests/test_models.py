@@ -1,9 +1,13 @@
+from pathlib import Path
+
 import pytest
 import torch
+import yaml
 from torch.utils.data import DataLoader, TensorDataset
 
 from keystroke.eval.runs import Run
 from keystroke.models import build_model, count_parameters
+from keystroke.models.coatnet import CoAtNet, FeedForwardNetwork, RelativeAttention2d
 from keystroke.models.training import (load_checkpoint, make_loss, make_optimizer, make_scheduler, rng_state,
                                        save_checkpoint, seed_everything, set_rng_state, train_one_epoch)
 
@@ -16,6 +20,54 @@ def test_small_cnn_output_shape():
     model = build_model({"name": "small_cnn"}, n_classes=36)
     assert model(torch.zeros(2, 1, 64, 64)).shape == (2, 36)
     assert 100_000 < count_parameters(model) < 5_000_000
+
+
+def test_coatnet3_config_size_and_shape():
+    cfg = yaml.safe_load(Path("configs/train_coatnet3.yaml").read_text())
+    model = build_model(cfg["model"], n_classes=36)
+    assert count_parameters(model) == pytest.approx(65.73e6, rel=0.002)
+    model.eval()
+    assert model(torch.zeros(1, 1, 64, 64)).shape == (1, 36)  # a batch of one keeps its batch axis
+
+
+def test_coatnet_authors_layout_same_parameters():
+    small = dict(n_classes=5, blocks=[1, 1, 1, 1], channels=[8, 16, 32, 64, 128])
+    a, b = CoAtNet(**small), CoAtNet(**small, authors_layout=True)
+    assert [(k, v.shape) for k, v in a.state_dict().items()] == [(k, v.shape) for k, v in b.state_dict().items()]
+
+
+def test_feed_forward_acts_per_position():
+    ffn = FeedForwardNetwork(64, dropout=0.0).eval()
+    x = torch.randn(1, 64, 4, 4)
+    y = x.clone()
+    y[0, :, 0, 0] += 1.0
+    changed = (ffn(x) - ffn(y)).abs().sum(dim=1)[0] > 0
+    assert changed[0, 0] and changed.sum() == 1
+
+
+def test_attention_tokens_are_positions():
+    """With q = k = 0 and no position bias, attention is a plain average over positions: every
+    position gets the same output. The authors' reshapes mix positions and channels, so not there."""
+    for layout, same in ((False, True), (True, False)):
+        att = RelativeAttention2d(64, 64, 4, dropout=0.0, authors_layout=layout).eval()
+        with torch.no_grad():
+            for lin in (att.to_q, att.to_k):
+                lin.weight.zero_(), lin.bias.zero_()
+            att.relative_bias.zero_()
+        out = att.attend(torch.randn(2, 64, 4, 4)).flatten(2)
+        assert torch.allclose(out, out[:, :, :1].expand_as(out), atol=1e-6) == same
+
+
+def test_no_decay_norm_bias_groups():
+    model = CoAtNet(n_classes=5, blocks=[1, 1, 1, 1], channels=[8, 16, 32, 64, 128])
+    opt = make_optimizer(model, {**TRAIN, "no_decay_norm_bias": True})
+    decay, no_decay = opt.param_groups
+    assert decay["weight_decay"] == TRAIN["weight_decay"] and no_decay["weight_decay"] == 0.0
+    names = {id(p): n for n, p in model.named_parameters()}
+    # no decay: norm weights and biases (1-d) and the relative position bias tables
+    assert all(p.dim() == 1 or names[id(p)].endswith("relative_bias") for p in no_decay["params"])
+    assert all(not names[id(p)].endswith("bias") and p.dim() > 1 for p in decay["params"])
+    assert len(decay["params"]) + len(no_decay["params"]) == len(list(model.parameters()))
 
 
 def test_unknown_model_name():
