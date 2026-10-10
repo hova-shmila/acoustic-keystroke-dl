@@ -83,6 +83,22 @@ def config_diff(old: dict, new: dict) -> list[str]:
             if k not in IGNORED_IN_DIFF and a.get(k) != b.get(k)]
 
 
+def find_resumable(root: str | Path, train_cfg: dict) -> Path | None:
+    """Newest unfinished run under root with the same train config (run.root aside) and a last.pt.
+
+    A run cut off by a Colab disconnect never reaches __exit__, so it stays "running".
+    """
+    want = {k: v for k, v in flatten(train_cfg).items() if k != "run.root"}
+    for path in sorted(Path(root).glob("*/run.json"), reverse=True):  # run ids start with the start time
+        info = json.loads(path.read_text())
+        if info["status"] == "completed" or not (path.parent / "checkpoints" / "last.pt").exists():
+            continue
+        saved = yaml.safe_load((path.parent / "config.yaml").read_text())["train"]
+        if {k: v for k, v in flatten(saved).items() if k != "run.root"} == want:
+            return path.parent
+    return None
+
+
 class Run:
     def __init__(self, run_dir: Path, config: dict, info: dict):
         self.dir, self.config, self.info = run_dir, config, info

@@ -15,6 +15,9 @@ Usage:
 --set changes one value of train.yaml for this run (recorded in the run's config.yaml), e.g.
     --set data.max_clips=200 train.max_epochs=5 train.num_workers=0 run.name=smoke
 --resume continues a run from its last.pt with the config saved in that run folder.
+--auto-resume (for Colab): if run.root holds an unfinished run with exactly this config (after
+--set) and a last.pt, continue it; otherwise start a new run. Rerunning the same command after
+a disconnect therefore picks up where it stopped.
 """
 
 import argparse
@@ -30,7 +33,7 @@ from keystroke.data.dataset import build_dataset
 from keystroke.data.labels import load_labels
 from keystroke.data.subsets import load_manifest
 from keystroke.eval.metrics import summary_metrics
-from keystroke.eval.runs import Run
+from keystroke.eval.runs import Run, find_resumable
 from keystroke.features.augment import Augment
 from keystroke.features.normalize import Normalizer
 from keystroke.models import build_model, count_parameters
@@ -172,17 +175,24 @@ def main() -> None:
     parser.add_argument("--features-config", default="configs/features.yaml")
     parser.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE", help="override a train.yaml value")
     parser.add_argument("--resume", metavar="RUN_DIR", help="continue this run folder from its last.pt")
+    parser.add_argument("--auto-resume", action="store_true",
+                        help="continue the newest unfinished run with the same config, else start a new one")
     args = parser.parse_args()
 
     if args.resume:
-        if args.set:
-            parser.error("--set cannot be combined with --resume: a resumed run keeps its own config")
+        if args.set or args.auto_resume:
+            parser.error("--resume cannot be combined with --set or --auto-resume: a resumed run keeps its own config")
         run = Run.resume(args.resume)
     else:
         train_cfg = yaml.safe_load(Path(args.config).read_text())
         apply_overrides(train_cfg, args.set)
-        run = Run.start(train_cfg, yaml.safe_load(Path(args.data_config).read_text()),
-                        yaml.safe_load(Path(args.features_config).read_text()))
+        found = find_resumable(train_cfg["run"]["root"], train_cfg) if args.auto_resume else None
+        if found:
+            print(f"--auto-resume: continuing {found}")
+            run = Run.resume(found)
+        else:
+            run = Run.start(train_cfg, yaml.safe_load(Path(args.data_config).read_text()),
+                            yaml.safe_load(Path(args.features_config).read_text()))
     print(f"Run folder: {run.dir}")
     with run:
         train(run)

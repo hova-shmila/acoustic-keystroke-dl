@@ -7,7 +7,7 @@ import yaml
 from pathlib import Path
 
 from keystroke.eval.metrics import evaluate, summary_metrics, top_k_hits
-from keystroke.eval.runs import Run, config_diff, load_runs
+from keystroke.eval.runs import Run, config_diff, find_resumable, load_runs
 
 LABELS = ["a", "b", "c"]
 
@@ -90,3 +90,21 @@ def test_config_diff_ignores_run_name():
     a = {"train": {"run": {"name": "x"}, "lr": 1}}
     b = {"train": {"run": {"name": "y"}, "lr": 2}}
     assert config_diff(a, b) == ["train.lr: 1 -> 2"]
+
+
+def test_find_resumable(tmp_path):
+    train, data, feats = _cfgs(tmp_path)
+    assert find_resumable(tmp_path, train) is None
+    with Run.start(train, data, feats) as done:
+        pass                                                  # completed: never resumed
+    (done.dir / "checkpoints").mkdir()
+    (done.dir / "checkpoints" / "last.pt").write_bytes(b"")
+    cut = Run.start(train, data, feats)                       # left "running", as after a disconnect
+    assert find_resumable(tmp_path, train) is None            # no last.pt yet
+    (cut.dir / "checkpoints").mkdir()
+    (cut.dir / "checkpoints" / "last.pt").write_bytes(b"")
+    assert find_resumable(tmp_path, train) == cut.dir
+    other = {**train, "run": {**train["run"], "root": "/elsewhere"}}
+    assert find_resumable(tmp_path, other) == cut.dir         # run.root is not part of the match
+    changed = {**train, "model": {**train["model"], "name": "other"}}
+    assert find_resumable(tmp_path, changed) is None
