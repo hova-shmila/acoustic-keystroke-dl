@@ -7,7 +7,7 @@ import yaml
 from pathlib import Path
 
 from keystroke.eval.metrics import evaluate, summary_metrics, top_k_hits
-from keystroke.eval.runs import Run, config_diff, find_resumable, load_runs
+from keystroke.eval.runs import Run, config_diff, export_results, find_resumable, load_runs
 
 LABELS = ["a", "b", "c"]
 
@@ -94,17 +94,34 @@ def test_config_diff_ignores_run_name():
 
 def test_find_resumable(tmp_path):
     train, data, feats = _cfgs(tmp_path)
-    assert find_resumable(tmp_path, train) is None
+    assert find_resumable(tmp_path, train, feats) is None
     with Run.start(train, data, feats) as done:
         pass                                                  # completed: never resumed
     (done.dir / "checkpoints").mkdir()
     (done.dir / "checkpoints" / "last.pt").write_bytes(b"")
     cut = Run.start(train, data, feats)                       # left "running", as after a disconnect
-    assert find_resumable(tmp_path, train) is None            # no last.pt yet
+    assert find_resumable(tmp_path, train, feats) is None            # no last.pt yet
     (cut.dir / "checkpoints").mkdir()
     (cut.dir / "checkpoints" / "last.pt").write_bytes(b"")
-    assert find_resumable(tmp_path, train) == cut.dir
+    assert find_resumable(tmp_path, train, feats) == cut.dir
     other = {**train, "run": {**train["run"], "root": "/elsewhere"}}
-    assert find_resumable(tmp_path, other) == cut.dir         # run.root is not part of the match
+    assert find_resumable(tmp_path, other, feats) == cut.dir         # run.root is not part of the match
     changed = {**train, "model": {**train["model"], "name": "other"}}
-    assert find_resumable(tmp_path, changed) is None
+    assert find_resumable(tmp_path, changed, feats) is None
+    other_feats = {**feats, "normalization": {**feats["normalization"], "mode": "other"}}
+    assert find_resumable(tmp_path, train, other_feats) is None  # features.yaml is part of the match
+
+
+def test_export_results_skips_checkpoints(tmp_path):
+    src, dst = tmp_path / "drive", tmp_path / "repo"
+    train, data, feats = _cfgs(src)
+    with Run.start(train, data, feats) as run:
+        pass
+    (run.dir / "checkpoints").mkdir()
+    (run.dir / "checkpoints" / "last.pt").write_bytes(b"weights")
+    assert export_results(src, dst) == [run.dir.name]
+    copied = dst / run.dir.name
+    assert (copied / "run.json").exists() and (copied / "config.yaml").exists()
+    assert not (copied / "checkpoints").exists()
+    assert (dst / "history.csv").exists() and (dst / "dashboard.html").exists()
+    assert (run.dir / "checkpoints" / "last.pt").exists()  # the source keeps its checkpoints

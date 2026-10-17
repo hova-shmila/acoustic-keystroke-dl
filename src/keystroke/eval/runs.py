@@ -1,6 +1,6 @@
 """One folder per training run, and the history of all runs.
 
-    results/runs/<run_id>/
+    <run.root>/<run_id>/       (results/local locally, Drive on Colab; results/runs in git)
         config.yaml              train + data + features + labels configs, git commit, versions
         run.json                 status, timing, best epoch, headline metrics (kept up to date)
         history.csv              one row per epoch, whatever the training loop logs
@@ -8,8 +8,8 @@
         confusion_<name>.csv     confusion matrix, rows = true key, columns = predicted key
         predictions_<name>.csv   per clip: ids, environment, contrast, true key, top-k keys + probs
         dashboard.html           this run
-    results/runs/history.csv     one row per run: settings, headline metrics, what changed
-    results/runs/dashboard.html  all runs, for comparing experiments
+    <run.root>/history.csv       one row per run: settings, headline metrics, what changed
+    <run.root>/dashboard.html    all runs, for comparing experiments
 
 Usage in a training script:
 
@@ -25,6 +25,7 @@ epoch of the checkpoint resumed from (scripts/train.py --resume does both).
 
 import json
 import platform
+import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -83,20 +84,41 @@ def config_diff(old: dict, new: dict) -> list[str]:
             if k not in IGNORED_IN_DIFF and a.get(k) != b.get(k)]
 
 
-def find_resumable(root: str | Path, train_cfg: dict) -> Path | None:
-    """Newest unfinished run under root with the same train config (run.root aside) and a last.pt.
+def find_resumable(root: str | Path, train_cfg: dict, features_cfg: dict) -> Path | None:
+    """Newest unfinished run under root with the same train config (run.root aside), the same
+    features config and a last.pt.
 
     A run cut off by a Colab disconnect never reaches __exit__, so it stays "running".
     """
-    want = {k: v for k, v in flatten(train_cfg).items() if k != "run.root"}
+    def key(train: dict, features: dict) -> tuple[dict, dict]:
+        return {k: v for k, v in flatten(train).items() if k != "run.root"}, flatten(features)
+
+    want = key(train_cfg, features_cfg)
     for path in sorted(Path(root).glob("*/run.json"), reverse=True):  # run ids start with the start time
         info = json.loads(path.read_text())
         if info["status"] == "completed" or not (path.parent / "checkpoints" / "last.pt").exists():
             continue
-        saved = yaml.safe_load((path.parent / "config.yaml").read_text())["train"]
-        if {k: v for k, v in flatten(saved).items() if k != "run.root"} == want:
+        saved = yaml.safe_load((path.parent / "config.yaml").read_text())
+        if key(saved["train"], saved["features"]) == want:
             return path.parent
     return None
+
+
+def export_results(src: str | Path, dst: str | Path) -> list[str]:
+    """Copy every run folder under src to dst without its checkpoints, plus the run history
+    (dashboard.html, history.csv). Used to publish Colab runs (on Drive) to git; checkpoints
+    stay where they are. Overwrites files in dst, deletes nothing. Returns the run ids copied.
+    """
+    src, dst = Path(src), Path(dst)
+    dst.mkdir(parents=True, exist_ok=True)
+    runs = sorted(p.parent for p in src.glob("*/run.json"))
+    for run_dir in runs:
+        shutil.copytree(run_dir, dst / run_dir.name, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("checkpoints", "*.pt", "*.tmp"))
+    for name in ("dashboard.html", "history.csv"):
+        if (src / name).exists():
+            shutil.copy2(src / name, dst / name)
+    return [p.name for p in runs]
 
 
 class Run:

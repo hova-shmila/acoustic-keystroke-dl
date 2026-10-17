@@ -10,14 +10,16 @@ best.pt (weights of the epoch with the lowest val loss).
 
 Usage:
     python scripts/train.py [--config configs/train.yaml] [--set key=value ...]
-    python scripts/train.py --resume results/runs/<run_id>
+    python scripts/train.py --resume results/local/<run_id>
 
 --set changes one value of train.yaml for this run (recorded in the run's config.yaml), e.g.
     --set data.max_clips=200 train.max_epochs=5 train.num_workers=0 run.name=smoke
+A `features.` prefix changes features.yaml instead, e.g.
+    --set features.augmentation.time_stretch.p=0.8 features.normalization.mode=global
 --resume continues a run from its last.pt with the config saved in that run folder.
---auto-resume (for Colab): if run.root holds an unfinished run with exactly this config (after
---set) and a last.pt, continue it; otherwise start a new run. Rerunning the same command after
-a disconnect therefore picks up where it stopped.
+--auto-resume (for Colab): if run.root holds an unfinished run with exactly this train and
+features config (after --set) and a last.pt, continue it; otherwise start a new run. Rerunning
+the same command after a disconnect therefore picks up where it stopped.
 """
 
 import argparse
@@ -42,18 +44,26 @@ from keystroke.models.training import (load_checkpoint, make_loss, make_optimize
                                        train_one_epoch)
 
 
-def apply_overrides(cfg: dict, overrides: list[str]) -> None:
-    """--set a.b=value: value is parsed as YAML; the key must already exist (catches typos)."""
+def apply_overrides(train_cfg: dict, features_cfg: dict, overrides: list[str]) -> None:
+    """--set a.b=value changes train.yaml; --set features.a.b=value changes features.yaml.
+
+    value is parsed as YAML; the key must already exist (catches typos).
+    """
     for item in overrides:
         key, sep, value = item.partition("=")
         if not sep:
             raise ValueError(f"--set expects key=value, got '{item}'")
-        *parents, last = key.split(".")
+        cfg, name, path = train_cfg, "train.yaml", key
+        if key.startswith("features."):
+            cfg, name, path = features_cfg, "features.yaml", key.removeprefix("features.")
+        *parents, last = path.split(".")
         node = cfg
         for p in parents:
+            if not isinstance(node, dict) or p not in node:
+                raise KeyError(f"--set: '{key}' is not in {name}")
             node = node[p]
         if last not in node:
-            raise KeyError(f"--set: '{key}' is not in train.yaml")
+            raise KeyError(f"--set: '{key}' is not in {name}")
         node[last] = yaml.safe_load(value)
 
 
@@ -185,14 +195,15 @@ def main() -> None:
         run = Run.resume(args.resume)
     else:
         train_cfg = yaml.safe_load(Path(args.config).read_text())
-        apply_overrides(train_cfg, args.set)
-        found = find_resumable(train_cfg["run"]["root"], train_cfg) if args.auto_resume else None
+        features_cfg = yaml.safe_load(Path(args.features_config).read_text())
+        apply_overrides(train_cfg, features_cfg, args.set)
+        found = (find_resumable(train_cfg["run"]["root"], train_cfg, features_cfg)
+                 if args.auto_resume else None)
         if found:
             print(f"--auto-resume: continuing {found}")
             run = Run.resume(found)
         else:
-            run = Run.start(train_cfg, yaml.safe_load(Path(args.data_config).read_text()),
-                            yaml.safe_load(Path(args.features_config).read_text()))
+            run = Run.start(train_cfg, yaml.safe_load(Path(args.data_config).read_text()), features_cfg)
     print(f"Run folder: {run.dir}")
     with run:
         train(run)

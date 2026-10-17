@@ -1,10 +1,11 @@
 # Model 1 training settings. Every run copies this file, data.yaml,
-# features.yaml and labels.yaml into its run folder (results/runs/<run_id>/config.yaml),
+# features.yaml and labels.yaml into its run folder (<run.root>/<run_id>/config.yaml),
 # so a run can always be traced back to the exact settings it used.
 
 run:
-  name: baseline            # short label; folder is results/runs/<YYYYmmdd-HHMMSS>_<name>
-  root: results/runs        # all runs + the history dashboard live here (git-ignored)
+  name: baseline            # short label; folder is <run.root>/<YYYYmmdd-HHMMSS>_<name>
+  root: results/local       # local runs (smoke tests; git-ignored). Colab sets this to Drive,
+                            # and its runs are copied without checkpoints to results/runs (in git)
   seed: 0
 
 data:

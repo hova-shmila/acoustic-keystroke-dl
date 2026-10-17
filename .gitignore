@@ -1,8 +1,10 @@
-# Datasets and outputs are never committed
+# Datasets and checkpoints are never committed. Run results are, without checkpoints:
+# Colab runs are copied from Drive to results/runs/ (scripts/sync_results.py).
 data/*
 !data/.gitkeep
 results/*
 !results/.gitkeep
+!results/runs/
 checkpoints/
 wandb/
 
