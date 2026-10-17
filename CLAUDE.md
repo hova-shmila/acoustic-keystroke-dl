@@ -21,7 +21,7 @@ Two more public MacBook datasets, also in the same folder, used by Paper B for i
 Acoustic side-channel attack (ASCA) research project: recognize keystrokes from keyboard sound, correct the recovered text with an LLM, and add an English statistical next-word predictor. Purpose is defensive and educational; use only public datasets and self-recorded data.
 
 ## Rules
-- Never commit data, audio, checkpoints or results (`data/` and `results/` are git-ignored).
+- Never commit data, audio or checkpoints (`data/`, `*.pt`, `checkpoints/` are git-ignored). Run results are committed without checkpoints: Colab runs are copied to `results/runs/` (decided Oct 2026); local runs go to `results/local/` (git-ignored).
 - All hyperparameters live in `configs/`, not in code.
 - Build and verify one stage at a time on a small sample before moving on.
 - One variable per experiment; log config and metrics for every run.
@@ -49,11 +49,12 @@ Python 3.12. `pip install -e .`, then:
 
 ## Colab (GPU training)
 `notebooks/colab_train.ipynb` (open it in Colab from GitHub, T4 runtime, Run all). Colab fetches the data itself, so nothing is uploaded by hand.
-1. Push the code first: Colab clones `main` from GitHub, never the local copy. The repo is private: a fine-grained token (read-only, this repo only) in Colab secrets as `GITHUB_TOKEN`, never printed or stored in `.git/config`.
+1. Push the code first: Colab clones `main` from GitHub, never the local copy. The repo is private: a fine-grained token (this repo only, Contents: Read and write, so results can be pushed; see 5) in Colab secrets as `GITHUB_TOKEN`, never printed or stored in `.git/config`.
 2. The notebook mounts Drive, clones or pulls, runs `pip install -e .` (Colab already has torch/torchaudio) and Setup steps 0–3 on the runtime's local disk.
-3. The settings cell holds `CONFIG`, `SETS` (`--set` overrides) and `RUN_ROOT` (on Drive: `/content/drive/MyDrive/acoustic-keystroke/runs`). Runs go to Drive because the runtime is temporary.
-4. **Disconnects:** `scripts/train.py --auto-resume` continues the newest unfinished run in `run.root` with exactly the same train config (`run.root` aside) and a `last.pt`; otherwise it starts a new run. After a disconnect: reconnect and Run all with the settings unchanged. A run cut off this way stays `running` in `run.json` until resumed.
-5. **Drive space:** CoAtNet-3's `last.pt` is ~0.8 GB and is replaced every `checkpoint_every` epochs; replaced files may go to Drive's trash and still count against storage. Check the trash after the first long run.
+3. The settings cell holds `CONFIG`, `SETS` (`--set` overrides) and `RUN_ROOT` (on Drive: `/content/drive/MyDrive/acoustic-keystroke/runs`). Runs go to Drive because the runtime is temporary. `GIT_NAME`/`GIT_EMAIL` author the results commits.
+4. **Disconnects:** `scripts/train.py --auto-resume` continues the newest unfinished run in `run.root` with exactly the same train and features config (`run.root` aside) and a `last.pt`; otherwise it starts a new run. After a disconnect: reconnect and Run all with the settings unchanged. A run cut off this way stays `running` in `run.json` until resumed.
+5. **Results on GitHub:** after training, the last code cell resets the Colab clone to the newest `main`, copies every run in `RUN_ROOT` **without checkpoints** (`scripts/sync_results.py`, `export_results` in `eval/runs.py`) plus `history.csv` and `dashboard.html` into `results/runs/`, commits (`results: <run_id> (<status>)`) and pushes (3 tries). It runs even when training failed. Needs `GITHUB_TOKEN` with Contents: Read and write (this repo only). `best.pt` and `last.pt` stay on Drive only. Locally: `git pull`, then open `results/runs/dashboard.html`. A run cut off by a disconnect is published only after it is resumed and finishes.
+6. **Drive space:** CoAtNet-3's `last.pt` is ~0.8 GB and is replaced every `checkpoint_every` epochs; replaced files may go to Drive's trash and still count against storage. Check the trash after the first long run.
 
 # Acoustic Side-Channel Attack (ASCA) Implementation Roadmap
 
@@ -161,7 +162,11 @@ Clips have different lengths, and the length depends on the environment:
 
 ### Step 5: PyTorch Dataset & Data Augmentation Pipeline
 * `build_dataset(...)` / `KeystrokeDataset` (`data/dataset.py`): waveform → (time shift) → log-mel → normalize → (masks). Items are a `(1, 64, 64)` spectrogram + class index. Computed on the fly (~0.5 ms per clip); nothing augmented is stored.
-* **Augmentation, train split only** (`augmentation` in `configs/features.yaml`; `build_dataset` refuses it for val/test): circular time shift up to ±15% of the waveform; 2 time + 2 frequency masks, each with p = 0.4, width 1–6 bins.
+* **Augmentation, train split only** (`augmentation` in `configs/features.yaml`; `build_dataset` refuses it for val/test): circular time shift up to ±15% of the waveform; 2 time + 2 frequency masks, each with p = 0.4, width 1–6 bins. Two more, off by default (p = 0) so earlier runs stay comparable, turned on per run with `--set features.augmentation.<name>.p=...`:
+  * **Time stretch** (`time_stretch`): the mel power spectrogram (before the log) is resampled in time by a rate drawn per clip from [0.8, 1.2], around the loudest frame, wrapping at the edges. Linear interpolation between frames, which is exactly what the authors' torchaudio `TimeStretch` does on a real-valued mel spectrogram (checked: difference 5e-7). Theirs draws its two rates (0.8–0.9 and 1.2–1.3) **once per dataset**, so every clip gets one of two fixed rates for the whole run; ours draws a new rate per clip. A phase vocoder on the waveform was tried and dropped: it smears the keystroke transient (loudest frame −2 to −4 dB, RMS ×0.6–0.8 on real clips), so stretched clips would also be quieter.
+  * **Gaussian noise** (`noise`): white noise on the waveform after the time shift, SNR drawn per clip from [0, 40] dB relative to the clip's power (covers Paper A's test levels). Unlike `gaussian_noise` (a fixed test condition), it is redrawn every epoch.
+* Order in `KeystrokeDataset`: time shift → noise → mel power → time stretch → log → normalize → masks.
+* `--set` with a `features.` prefix changes features.yaml for one run (recorded in its config.yaml).
 * Masks are applied **after** normalization and filled with 0 (= the mean). A 0 in log-mel space before normalization is a loud value, not silence.
 * **Authors' version, for comparison** (`KeystrokeDetection/src/utils/loading.py`): circular time shift of 0 to +30% (one direction only); 2 frequency + 2 time masks with p = 0.4 and widths up to 3–6; `log2` then pad/crop the spectrogram to 64×64 (padding after the log); waveform z-score with one mean/std per dataset read from `waveform_stats_*.csv` (not documented whether train-only).
 * **Subsets** (`subsets` in `configs/data.yaml`, `data/subsets.py`): `rasca_clean`, `rasca_noisy` (outdoor, dishwasher, washing_machine), `rasca_all`, `harrison_phone`, `harrison_zoom`, `mka`, `noiseless`, and the authors' training groups (`include` lists): `public` (MKA + Practical + Noiseless, Paper B Table I), `public_rasca_clean` (+ Clean), `public_rasca_all` (+ all four R-ASCA), crossed with class set (`alnum36` / `all63`) and split. Filters use the manifest environment names (`clean`, `outdoor`, …), not the `custom_*` folder names. A key keeps the same index in both class sets, so `alnum36` needs no remapping.
@@ -210,13 +215,13 @@ Change one thing per experiment, so the effect of each option can be measured.
 
 ### Runs and dashboards
 * **Config:** `configs/train.yaml` (run name/seed, training subset + class set + split scheme, model, optimizer settings from Step 2, evaluation sets). One variable per experiment: copy the file or edit one value, nothing else.
-* **Every run** (`eval/runs.py`, used as `with Run.start(train_cfg, data_cfg, features_cfg) as run:`) gets `results/runs/<YYYYmmdd-HHMMSS>_<name>/` with:
+* **Every run** (`eval/runs.py`, used as `with Run.start(train_cfg, data_cfg, features_cfg) as run:`) gets `<run.root>/<YYYYmmdd-HHMMSS>_<name>/` with (`run.root`: `results/local` locally, Drive on Colab; copied to `results/runs/` in git):
   * `config.yaml`: train + data + features + labels configs, git commit (and whether there were uncommitted changes), Python/torch versions, device;
   * `run.json`: status (running / completed / failed / stopped, with the error), timing, best epoch, headline metrics;
   * `history.csv`: one row per epoch (`run.log_epoch(epoch=..., train_loss=..., val_loss=..., ...)`);
   * per evaluation set (`run.log_eval(...)`): `eval_<name>.json` (all measures), `confusion_<name>.csv`, `predictions_<name>.csv` (per clip: sample_id, environment, contrast, true key, top-k keys + probabilities; the input for the LLM corrector later);
   * `dashboard.html`: this run.
-* **History:** `results/runs/dashboard.html` (all runs: filters, metric per run over time, per-environment comparison of up to 3 runs, full table with "changed vs previous run") and `results/runs/history.csv` (one row per run, every headline measure). Both are rewritten whenever a run starts or finishes; open the HTML files directly in a browser (no server).
+* **History:** `<run.root>/dashboard.html` (all runs: filters, metric per run over time, per-environment comparison of up to 3 runs, full table with "changed vs previous run") and `<run.root>/history.csv` (one row per run, every headline measure). Both are rewritten whenever a run starts or finishes; open the HTML files directly in a browser (no server).
 * **Measures** (`eval/metrics.py`), for each evaluation set: clips, loss (cross-entropy), top-1, top-k, precision / recall / F1 (macro over keys present, and support-weighted), balanced accuracy, expected calibration error; the same headline measures per environment and for weak (`contrast_db` < `evaluate.weak_contrast_db`) vs clear clips; per key precision / recall / F1 / top-k / support; confusion matrix and most frequent confusions. Per epoch: whatever the training loop logs (planned: train/val loss, top-1, top-5, macro F1, learning rate, epoch time).
 * `contrast_db` is a column of `manifest_processed.csv` (written by `preprocess.py`): peak energy over the clip's median energy, in dB.
 
@@ -234,7 +239,7 @@ Change one thing per experiment, so the effect of each option can be measured.
 * **Loss Function:** `torch.nn.CrossEntropyLoss`.
 * **Optimizer:** `torch.optim.AdamW`.
 * **Learning Rate & Schedule:** **Decision:** lr `1e-4`, weight decay `0.05` (authors' run script; the paper gives neither), `CosineAnnealingWarmRestarts`.
-* **Augmentation:** **Decision:** add the paper's time stretching (±20%, p = 0.8) as a config option, alongside our time shift and masks.
+* **Augmentation:** **Decision:** add the paper's time stretching (±20%, p = 0.8) as a config option, alongside our time shift and masks. **Done**, together with Gaussian noise in training (Phase 2, Step 5); both off by default, each is its own experiment.
 * **Batch Size:** 16.
 * **Early Stopping:** Monitor validation loss with a patience of 50 epochs.
 * Train on GPU using mixed precision (PyTorch AMP) for up to 1000–1100 epochs.
@@ -257,8 +262,18 @@ Change one thing per experiment, so the effect of each option can be measured.
 * **Separate stage, only after Model 1 is trained.** Not part of the Model 1 pipeline; do not start it before Phase 3 is done. It is an extra improvement step: training data for Model 2, ground truth for segmentation, and realistic corrupted text for the LLM corrector. It does not add new information for Model 1 (same clips, different order).
 * **Splits:** build train sentences only from train-split clips and test sentences only from test-split clips.
 * **No hard joins:** each clip has its own background, so gluing whole clips leaves level jumps a model can use to find keystrokes. Cut the keystroke with a short fade in/out and add it onto one continuous noise bed taken from train clips.
-* **IKI:** log-normal, median ~200 ms, σ ≈ 0.5 (Dhakal et al., CHI 2018: mean IKI ~240 ms). Parameters go in `configs/`. Gaps shorter than a clip give overlap automatically when clips are summed, not concatenated.
-* **Text:** start with the 36 alphanumeric keys + `space` (Harrison has no space key).
+* **IKI:** log-normal, median ~200 ms, σ ≈ 0.5 (Dhakal et al., CHI 2018: mean IKI ~240 ms), clipped to [60 ms, 1.5 s], plus an extra gap after `space` (word boundary). Parameters go in `configs/`. Gaps shorter than a clip give overlap automatically when clips are summed, not concatenated.
+* **Text (decided Oct 2026):** a–z, 0–9, `space`, `comma`, `dot`, `delete` (backspace on a Mac) and `enter`: 41 keys, all in R-ASCA only (Harrison has none of the five extra keys). Needs a 41-key class set and a notation for backspace and enter in the transcripts (to fix when the transcripts arrive). The user will provide the sentence transcripts.
+* **Accepted algorithm:** (1) text → keys; (2) per key, a clip from the same split, avoiding reuse within a sentence; (3) cut ~0.05 s before / 0.25 s after the stored peak with 5–10 ms raised-cosine fades; (4) onsets from the IKI above, with a random lead silence; (5) overlap-add each keystroke at its onset (peak at the onset); (6) one continuous noise bed from the pre-keystroke parts of train clips of the target environment, crossfaded and looped, mixed at an SNR drawn per sentence; (7) export `.wav`, transcript, and per-keystroke onset times + clip IDs in a manifest.
+* **Against memorization** (only ~10 train clips per key per environment, so clips repeat across sentences): generate train sentences on the fly (new ones every epoch; only val/test are fixed files); augment every keystroke instance before placing it (gain ±6 dB, time stretch, masks, Gaussian noise, random cut and fade lengths, random noise-bed offset and SNR); draw clips least-used first; keep test sentences out of the train text corpus and add random-character strings to training so the model cannot rely on spelling; start with the Model 1 backbone frozen. Measure it: CER on sentences from train clips vs test clips (the gap is memorization), CER on random strings (acoustics only), and leave-one-environment-out.
+* **How each rule is enforced** (build these with the generator; a rule without a check is not done):
+  * *Fresh every epoch:* train sentences come from a Dataset seeded by (run seed, epoch, index), never from files; the export script refuses `split=train`. Test: the same index in two epochs gives different text and audio.
+  * *Every instance different:* each placed keystroke records its augmentation draws (gain, stretch rate, cut/fade lengths, noise-bed offset, SNR) in the sentence manifest. Test: the same clip placed twice gives different waveforms.
+  * *Least-used first:* a per-clip usage counter, saved to the run folder as a histogram. Test: after N sentences, max/min uses per key stay within a set ratio.
+  * *Split isolation (clips):* the generator asserts that every clip's split equals the sentence's split. Test: clip IDs in the test manifest ∩ train clip IDs = ∅.
+  * *Split isolation (text):* the corpus is deduplicated after normalization (lowercase, spaces collapsed), then split once into fixed `train/val/test` text files. Test: normalized test ∩ train sentences = ∅.
+  * *Random strings:* their share is a config value, counted in each epoch's log. Test: the share in a generated batch matches the config.
+  * *Measured every run:* the train-clip sentences, test-clip sentences and random-string sets are fixed evaluation sets in the train config, so the memorization gap is in every run's dashboard.
 
 ### Step 1: Sentence Corpus Selection
 * Collect standard natural language sentences and shell/code commands (e.g., from the EnglishTense dataset or synthetic command lists).
