@@ -1,0 +1,63 @@
+{
+ "run_id": "20261017-075805_coatnet3",
+ "name": "coatnet3",
+ "status": "completed",
+ "started": "2026-10-17T07:58:06",
+ "finished": "2026-10-17T08:43:54",
+ "duration_s": 2748.5,
+ "epochs_run": 190,
+ "best_epoch": 140,
+ "best_val_loss": 0.9626359939575195,
+ "settings": {
+  "model": "coatnet",
+  "subset": "rasca_all",
+  "class_set": "alnum36",
+  "split_scheme": "repo",
+  "normalization": "per_clip",
+  "seed": 0
+ },
+ "git_commit": "b78305b58cc7bbfdbffdd053a7a75db04302311a",
+ "git_dirty": false,
+ "device": "Tesla T4",
+ "evals": {
+  "test_rasca_all": {
+   "subset": "rasca_all",
+   "split": "test",
+   "overall": {
+    "n": 423,
+    "loss": 1.428555294393547,
+    "top1": 0.8132387706855791,
+    "top5": 0.9716312056737588,
+    "precision_macro": 0.8301029582827827,
+    "recall_macro": 0.8125841750841751,
+    "f1_macro": 0.8120517028473967,
+    "precision_weighted": 0.829576954987556,
+    "recall_weighted": 0.8132387706855793,
+    "f1_weighted": 0.8121578792052125,
+    "balanced_accuracy": 0.8125841750841751,
+    "ece": 0.13576363636528624
+   },
+   "environment": {
+    "clean": 0.94,
+    "dishwasher": 0.7962962962962963,
+    "outdoor": 0.719626168224299,
+    "washing_machine": 0.8055555555555556
+   },
+   "weak": {
+    "n": 15,
+    "loss": 7.357399720976212,
+    "top1": 0.3333333333333333,
+    "top5": 0.8,
+    "precision_macro": 0.3090909090909091,
+    "recall_macro": 0.36363636363636365,
+    "f1_macro": 0.3246753246753247,
+    "precision_weighted": 0.2533333333333333,
+    "recall_weighted": 0.3333333333333333,
+    "f1_weighted": 0.27619047619047615,
+    "balanced_accuracy": 0.36363636363636365,
+    "ece": 0.5489909311135609
+   }
+  }
+ },
+ "error": null
+}
