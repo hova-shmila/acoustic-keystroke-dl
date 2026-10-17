@@ -28,6 +28,20 @@ augmentation:
   time_mask_max: 6       # max mask width in frames (~10% of 64)
   freq_masks: 2
   freq_mask_max: 6       # max mask width in mel bins (~10% of 64)
+  # Time stretch: the mel power spectrogram is resampled in time (linear interpolation
+  # between frames, as the authors' TimeStretch does), around the loudest frame. A phase
+  # vocoder on the waveform was tried and dropped: it smears the keystroke transient and
+  # lowers its peak by 2-4 dB. Off by default so earlier runs stay comparable;
+  # Paper B: p 0.8, +-20%. Turn on per run: --set features.augmentation.time_stretch.p=0.8
+  time_stretch:
+    p: 0.0               # probability per clip; 0 = off
+    max_rate_change: 0.2 # rate uniform in [1 - this, 1 + this], drawn anew for every clip
+  # White Gaussian noise on the waveform (Paper A trains on noisy audio), after the time shift.
+  # Off by default. Turn on per run: --set features.augmentation.noise.p=0.5
+  noise:
+    p: 0.0               # probability per clip; 0 = off
+    snr_db: [0.0, 40.0]  # SNR uniform in this range, relative to the clip's own power;
+                         # covers Paper A's test levels (0-38.4 dB, `gaussian_noise` below)
 
 # Synthetic white Gaussian noise for the Paper A reproduction (features/noise.py).
 # A test condition, applied to the waveform before the spectrogram, on any split.

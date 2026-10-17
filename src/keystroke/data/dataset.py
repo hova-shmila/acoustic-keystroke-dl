@@ -41,7 +41,10 @@ class KeystrokeDataset(Dataset):
         if self.augment is not None:
             wave = self.augment.wave(wave)
         with torch.no_grad():
-            spec = self.normalizer(self.logmel(wave))
+            mel = self.logmel.power(wave)
+            if self.augment is not None:
+                mel = self.augment.mel(mel)
+            spec = self.normalizer(self.logmel.to_db(mel))
         if self.augment is not None:
             spec = self.augment.spec(spec)
         return spec.unsqueeze(0), int(self.labels[i])

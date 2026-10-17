@@ -25,5 +25,12 @@ class LogMel(torch.nn.Module):
         """Build from the `spectrogram` section of configs/features.yaml."""
         return cls(**cfg)
 
+    def power(self, wave: torch.Tensor) -> torch.Tensor:
+        """Mel power spectrogram (before the log); time stretch is applied here."""
+        return self.mel(wave)
+
+    def to_db(self, mel: torch.Tensor) -> torch.Tensor:
+        return 10.0 * torch.log10(mel + self.eps)
+
     def forward(self, wave: torch.Tensor) -> torch.Tensor:
-        return 10.0 * torch.log10(self.mel(wave) + self.eps)
+        return self.to_db(self.power(wave))

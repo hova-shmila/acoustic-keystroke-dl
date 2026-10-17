@@ -9,7 +9,7 @@ import yaml
 from keystroke.data.dataset import build_dataset
 from keystroke.data.labels import load_labels, key_to_index
 from keystroke.data.subsets import load_manifest, select_rows
-from keystroke.features.augment import Augment, random_masks, random_time_shift
+from keystroke.features.augment import Augment, random_masks, random_time_shift, time_stretch
 from keystroke.features.noise import GaussianNoise, add_noise_snr
 from keystroke.features.normalize import (Normalizer, compute_global_stats, load_stats,
                                           per_clip_normalize, save_stats, stats_path)
@@ -100,6 +100,36 @@ def test_masks_bounded_and_zero_filled():
     assert set(out.unique().tolist()) <= {0.0, 1.0}
     assert torch.equal(random_masks(spec, -2, 2, 6, p=0.0), spec)
     assert torch.equal(spec, torch.ones(64, 64))  # input not modified in place
+
+
+def test_time_stretch_keeps_anchor_and_scales_gaps():
+    mel = torch.full((64, 64), 1e-6)
+    mel[:, 20] = mel[:, 40] = 1.0                          # two events, 20 frames apart
+    assert torch.equal(time_stretch(mel, 1.0, 20), mel)
+    for rate, gap in ((0.8, 25), (1.25, 16)):
+        out = time_stretch(mel, rate, 20)
+        assert out.shape == mel.shape
+        assert out[0, 20] == 1.0                           # the anchor frame stays in place
+        assert int(out[0, 21:].argmax()) + 21 == 20 + gap  # the gap becomes 20 / rate
+        assert out.max() == 1.0                            # levels are interpolated, never raised
+
+
+def test_augment_off_by_default_and_on_by_config():
+    assert AUG["time_stretch"]["p"] == 0 and AUG["noise"]["p"] == 0  # baseline runs stay comparable
+    wave = 0.01 * torch.randn(8064, generator=torch.Generator().manual_seed(0))
+    no_shift = {**AUG, "time_shift_max": 0.0}
+    off = Augment.from_config(no_shift)
+    assert torch.equal(off.wave(wave), wave)
+    mel = torch.rand(64, 64)
+    assert torch.equal(off.mel(mel), mel)
+    noisy = Augment.from_config({**no_shift, "noise": {"p": 1.0, "snr_db": [10.0, 10.0]}},
+                                torch.Generator().manual_seed(0)).wave(wave)
+    snr = 10 * torch.log10(wave.pow(2).mean() / (noisy - wave).pow(2).mean())
+    assert abs(snr.item() - 10.0) < 0.5
+    on = Augment.from_config({**no_shift, "time_stretch": {"p": 1.0, "max_rate_change": 0.2}},
+                             torch.Generator().manual_seed(0))
+    stretched = on.mel(mel)
+    assert stretched.shape == mel.shape and not torch.equal(stretched, mel)
 
 
 # --- subsets, stats, dataset ----------------------------------------------
