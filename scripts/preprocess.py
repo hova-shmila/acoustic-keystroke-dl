@@ -75,7 +75,7 @@ def main() -> None:
     df["pad_right"] = pads_right
     df["contrast_db"] = contrasts
 
-    np.save(out_dir / "waveforms.npy", waves) # Every processed clip in one NumPy array of shape (5335, 8064): 5,335 clips × 8,064 samples each
+    np.save(out_dir / "waveforms.npy", waves)  # (N, clip_samples): one row per manifest row; currently (7647, 8064), all four datasets
     df.to_csv(out_dir / "manifest_processed.csv", index=False)
 
     padded = (df["pad_left"] > 0) | (df["pad_right"] > 0)
