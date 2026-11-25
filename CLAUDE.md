@@ -26,6 +26,7 @@ Acoustic side-channel attack (ASCA) research project: recognize keystrokes from 
 - Build and verify one stage at a time on a small sample before moving on.
 - One variable per experiment; log config and metrics for every run.
 - Normalization statistics come from the train split only; val/test are never augmented.
+- **CoAtNet only** (decided Nov 23 2026): no CNN runs, experiments or comparisons unless the user asks for one specifically. This replaces every earlier "Next" step below that uses the small CNN; its code and past results stay as a record. Always pass `--config configs/train_coatnet3.yaml` (the default `train.yaml` is the small CNN).
 
 ## Pipeline (one package per stage, under `src/keystroke/`)
 - `data/`: manifest, labels, subsets, PyTorch Dataset
@@ -162,10 +163,11 @@ Clips have different lengths, and the length depends on the environment:
 
 ### Step 5: PyTorch Dataset & Data Augmentation Pipeline
 * `build_dataset(...)` / `KeystrokeDataset` (`data/dataset.py`): waveform → (time shift) → log-mel → normalize → (masks). Items are a `(1, 64, 64)` spectrogram + class index. Computed on the fly (~0.5 ms per clip); nothing augmented is stored.
-* **Augmentation, train split only** (`augmentation` in `configs/features.yaml`; `build_dataset` refuses it for val/test): circular time shift up to ±15% of the waveform; 2 time + 2 frequency masks, each with p = 0.4, width 1–6 bins. Two more, off by default (p = 0) so earlier runs stay comparable, turned on per run with `--set features.augmentation.<name>.p=...`:
+* **Augmentation, train split only** (`augmentation` in `configs/features.yaml`; `build_dataset` refuses it for val/test): circular time shift up to ±15% of the waveform; 2 time + 2 frequency masks, each with p = 0.4, width 1–6 frames (time) / 1–7 mel bins (frequency); **time stretch p = 0.8 (on since Nov 25 2026**, with the frequency width 6 → 7; runs before that used p = 0 and width 6). Noise stays off by default (p = 0), turned on per run with `--set features.augmentation.<name>.p=...`:
   * **Time stretch** (`time_stretch`): the mel power spectrogram (before the log) is resampled in time by a rate drawn per clip from [0.8, 1.2], around the loudest frame, wrapping at the edges. Linear interpolation between frames, which is exactly what the authors' torchaudio `TimeStretch` does on a real-valued mel spectrogram (checked: difference 5e-7). Theirs draws its two rates (0.8–0.9 and 1.2–1.3) **once per dataset**, so every clip gets one of two fixed rates for the whole run; ours draws a new rate per clip. A phase vocoder on the waveform was tried and dropped: it smears the keystroke transient (loudest frame −2 to −4 dB, RMS ×0.6–0.8 on real clips), so stretched clips would also be quieter.
   * **Gaussian noise** (`noise`): white noise on the waveform after the time shift, SNR drawn per clip from [0, 40] dB relative to the clip's power (covers Paper A's test levels). Unlike `gaussian_noise` (a fixed test condition), it is redrawn every epoch.
-* Order in `KeystrokeDataset`: time shift → noise → mel power → time stretch → log → normalize → masks.
+  * **Real-noise mixing** (`real_noise`, `features/noise_bank.py`, built Nov 2026, not yet trained with): real background added to the waveform after the time shift, SNR uniform in [0, 30] dB; planned p = 0.7, off by default. Two sources, 50/50: (a) R-ASCA stretches before the keystroke (train clips of the run's split scheme only, 3 noisy environments, ~139 s in total), several of one environment joined with crossfades; (b) ESC-50 (pinned commit, CC BY-NC, 6,699 windows), without `keyboard_typing` and `mouse_click`. Stretches with a burst > 5 dB above their median are dropped (often the key press, when the energy peak is the release), and clips with contrast < 15 dB are not used. MUSAN (~11 GB) and DEMAND not used. For `rasca_clean` training or leave-one-environment-out, the bank must not hold the test environments: set `noise.rasca.environments` in `configs/data.yaml` and rebuild, or use only ESC-50 (`sources.rasca=0`).
+* Order in `KeystrokeDataset`: time shift → real noise → Gaussian noise → mel power → time stretch → log → normalize → masks.
 * `--set` with a `features.` prefix changes features.yaml for one run (recorded in its config.yaml).
 * Masks are applied **after** normalization and filled with 0 (= the mean). A 0 in log-mel space before normalization is a loud value, not silence.
 * **Authors' version, for comparison** (`KeystrokeDetection/src/utils/loading.py`): circular time shift of 0 to +30% (one direction only); 2 frequency + 2 time masks with p = 0.4 and widths up to 3–6; `log2` then pad/crop the spectrogram to 64×64 (padding after the log); waveform z-score with one mean/std per dataset read from `waveform_stats_*.csv` (not documented whether train-only).
@@ -242,7 +244,7 @@ Change one thing per experiment, so the effect of each option can be measured.
 * **Loss Function:** `torch.nn.CrossEntropyLoss`.
 * **Optimizer:** `torch.optim.AdamW`.
 * **Learning Rate & Schedule:** **Decision:** lr `1e-4`, weight decay `0.05` (authors' run script; the paper gives neither), `CosineAnnealingWarmRestarts`.
-* **Augmentation:** **Decision:** add the paper's time stretching (±20%, p = 0.8) as a config option, alongside our time shift and masks. **Done**, together with Gaussian noise in training (Phase 2, Step 5); both off by default, each is its own experiment.
+* **Augmentation:** **Decision:** add the paper's time stretching (±20%, p = 0.8) as a config option, alongside our time shift and masks. **Done**, together with Gaussian noise in training (Phase 2, Step 5); time stretch on by default since Nov 25 2026 (the papers' recipe: shift, stretch, masks); Gaussian noise still off, its own experiment. Time shift stays ±15% (Harrison ±40%, EchoCrypt 30–40%, authors' code 0 to +30%); a wider shift is its own experiment.
 * **Batch Size:** 16.
 * **Early Stopping:** Monitor validation loss with a patience of 50 epochs.
 * Train on GPU using mixed precision (PyTorch AMP) for up to 1000–1100 epochs.
@@ -260,7 +262,7 @@ Change one thing per experiment, so the effect of each option can be measured.
 
 ---
 
-## Phase 4: Automated Synthetic Sentence Generation
+## Phase 4: Automated Synthetic Sentence Generation (Optionl, for later)
 
 * **Separate stage, only after Model 1 is trained.** Not part of the Model 1 pipeline; do not start it before Phase 3 is done. It is an extra improvement step: training data for Model 2, ground truth for segmentation, and realistic corrupted text for the LLM corrector. It does not add new information for Model 1 (same clips, different order).
 * **Splits:** build train sentences only from train-split clips and test sentences only from test-split clips.
@@ -290,7 +292,7 @@ Change one thing per experiment, so the effect of each option can be measured.
 
 ---
 
-## Phase 5: Model 2 — Training the Full-Sentence Sequence Model
+## Phase 5: Model 2 — Training the Full-Sentence Sequence Model (Optional , for later)
 
 ### Step 1: Model Architecture Adaptation
 * Reuse the pre-trained feature-extraction backbone from Model 1 (freezing or fine-tuning early convolutional layers).
