@@ -114,11 +114,12 @@ def test_time_stretch_keeps_anchor_and_scales_gaps():
         assert out.max() == 1.0                            # levels are interpolated, never raised
 
 
-def test_augment_off_by_default_and_on_by_config():
-    assert AUG["time_stretch"]["p"] == 0 and AUG["noise"]["p"] == 0  # baseline runs stay comparable
+def test_augment_defaults_and_on_off_by_config():
+    assert AUG["time_stretch"] == {"p": 0.8, "max_rate_change": 0.2}  # the papers' recipe
+    assert AUG["noise"]["p"] == 0                                    # its own experiment
     wave = 0.01 * torch.randn(8064, generator=torch.Generator().manual_seed(0))
     no_shift = {**AUG, "time_shift_max": 0.0}
-    off = Augment.from_config(no_shift)
+    off = Augment.from_config({**no_shift, "time_stretch": {"p": 0.0}})
     assert torch.equal(off.wave(wave), wave)
     mel = torch.rand(64, 64)
     assert torch.equal(off.mel(mel), mel)

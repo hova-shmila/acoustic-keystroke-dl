@@ -27,14 +27,15 @@ augmentation:
   time_masks: 2
   time_mask_max: 6       # max mask width in frames (~10% of 64)
   freq_masks: 2
-  freq_mask_max: 6       # max mask width in mel bins (~10% of 64)
+  freq_mask_max: 7       # max mask width in mel bins (~11% of 64)
   # Time stretch: the mel power spectrogram is resampled in time (linear interpolation
   # between frames, as the authors' TimeStretch does), around the loudest frame. A phase
   # vocoder on the waveform was tried and dropped: it smears the keystroke transient and
-  # lowers its peak by 2-4 dB. Off by default so earlier runs stay comparable;
-  # Paper B: p 0.8, +-20%. Turn on per run: --set features.augmentation.time_stretch.p=0.8
+  # lowers its peak by 2-4 dB. On by default since Nov 25 2026 (Paper B: p 0.8, +-20%);
+  # earlier runs used p 0 and freq_mask_max 6 (recorded in their config.yaml).
+  # Turn off per run: --set features.augmentation.time_stretch.p=0.0
   time_stretch:
-    p: 0.0               # probability per clip; 0 = off
+    p: 0.8               # probability per clip; 0 = off
     max_rate_change: 0.2 # rate uniform in [1 - this, 1 + this], drawn anew for every clip
   # White Gaussian noise on the waveform (Paper A trains on noisy audio), after the time shift.
   # Off by default. Turn on per run: --set features.augmentation.noise.p=0.5
