@@ -8,7 +8,8 @@ from torch.utils.data import DataLoader, TensorDataset
 from keystroke.eval.runs import Run
 from keystroke.models import build_model, count_parameters
 from keystroke.models.coatnet import CoAtNet, FeedForwardNetwork, RelativeAttention2d
-from keystroke.models.training import (load_checkpoint, make_loss, make_optimizer, make_scheduler, rng_state,
+from keystroke.models.training import (EarlyStopping, load_checkpoint, make_loss, make_optimizer, make_scheduler,
+                                       resolve_batch_size, rng_state,
                                        save_checkpoint, seed_everything, set_rng_state, train_one_epoch)
 
 TRAIN = {"loss": "cross_entropy", "optimizer": "adamw", "lr": 1e-3, "weight_decay": 0.05,
@@ -25,7 +26,7 @@ def test_small_cnn_output_shape():
 def test_coatnet3_config_size_and_shape():
     cfg = yaml.safe_load(Path("configs/train_coatnet3.yaml").read_text())
     model = build_model(cfg["model"], n_classes=36)
-    assert count_parameters(model) == pytest.approx(65.73e6, rel=0.002)
+    assert count_parameters(model) == pytest.approx(76.4e6, rel=0.001)  # the paper's CoAtNet-3
     model.eval()
     assert model(torch.zeros(1, 1, 64, 64)).shape == (1, 36)  # a batch of one keeps its batch axis
 
@@ -68,6 +69,28 @@ def test_no_decay_norm_bias_groups():
     assert all(p.dim() == 1 or names[id(p)].endswith("relative_bias") for p in no_decay["params"])
     assert all(not names[id(p)].endswith("bias") and p.dim() > 1 for p in decay["params"])
     assert len(decay["params"]) + len(no_decay["params"]) == len(list(model.parameters()))
+
+
+def test_authors_training_rules():
+    assert [resolve_batch_size("auto", n) for n in (2358, 2755, 580)] == [128, 256, 32]
+    assert resolve_batch_size(16, 2358) == 16
+    saved = {"public/all63": 128}
+    assert resolve_batch_size("auto", 2755, "public/all63", saved) == 128
+    assert resolve_batch_size("auto", 2258, "public/alnum36", saved) == 128
+    stop = EarlyStopping("val_top1", ["val_loss", "val_top1"], patience=2)
+    best = []
+    for loss, acc in [(2.0, 0.1), (3.0, 0.2), (4.0, 0.3)]:  # accuracy still rises, the loss does not
+        stop.update({"val_loss": loss, "val_top1": acc})
+        best.append(stop.is_best)
+    assert best == [True, True, True] and stop.done
+    model = build_model(MODEL, n_classes=3)
+    cfg = {**TRAIN, "optimizer": "adam", "scheduler": "cosine", "scheduler_t0": 20}
+    opt = make_optimizer(model, cfg)
+    assert type(opt) is torch.optim.Adam and opt.param_groups[0]["weight_decay"] == 0.05
+    sched = make_scheduler(opt, cfg)
+    for _ in range(20):
+        opt.step(), sched.step()
+    assert opt.param_groups[0]["lr"] == pytest.approx(1e-7)
 
 
 def test_unknown_model_name():

@@ -1,58 +1,62 @@
-# CoAtNet-3 (Paper B) training settings: train.yaml with the model, the weight-decay
-# grouping, checkpoint_every, the training data (every dataset in the authors' repo,
-# all 63 keys) and the evaluation sets changed. Every run copies this file, data.yaml,
-# features.yaml and labels.yaml into its run folder (<run.root>/<run_id>/config.yaml),
-# so a run can always be traced back to the exact settings it used.
+# Paper B (R-ASCA) reproduction: CoAtNet-3 as in the authors' CODE. Where their paper and code
+# disagree, the code wins (decided Nov 25 2026); the comments say where a value comes from.
+# "Saved name" = the CoAtNet-3 run of Table I in their notebooks:
+#   coatnet_bigger_adam_CosineAnnealingLR_lr_0.0001_partial_wd_0.05_special_keys_*_all_128_in_lr_True
+# Every run copies this file and its data / features / labels configs into its run folder.
+#
+# One model per table and key set (data.class_set=alnum36 or all63):
+#   Table I    data.subset=public        Table II   data.subset=rasca_all
+#   Table III  data.subset=rasca_clean   and        data.subset=rasca_noisy
+
+features_config: configs/features_rasca.yaml   # the authors' spectrograms and augmentation
 
 run:
-  name: coatnet3            # short label; folder is <run.root>/<YYYYmmdd-HHMMSS>_<name>
-  root: results/local       # local runs (smoke tests; git-ignored). Colab sets this to Drive,
-                            # and its runs are copied without checkpoints to results/runs (in git)
-  seed: 0
+  name: coatnet3_repro
+  root: results/local       # local runs (git-ignored); Colab sets this to Drive
+  seed: 42                  # config.yaml
 
 data:
-  subset: public_rasca_all  # training subset (`subsets` in configs/data.yaml): all 7 folders of
-                            # the authors' repo (R-ASCA x4, Harrison, MKA, Noiseless)
-  class_set: all63          # alnum36 | all63 (configs/labels.yaml); all63 keeps 7,604 of the
-                            # 7,647 clips (only MKA's fn and start, 43 clips, are in no class set)
-  split_scheme: repo        # repo | time_ordered (data/subsets.py)
-  max_clips: null           # smoke tests only: a random N clips of train and of val (eval sets stay full)
+  subset: public            # Table I; see above
+  class_set: all63          # alnum36 | all63
+  split_scheme: repo
+  max_clips: null           # smoke tests only: a random N clips of train and of val
 
 model:
-  name: coatnet             # MODELS in src/keystroke/models/__init__.py; models/coatnet.py
-  params:                   # passed to the model's constructor; 65.7M parameters
-    blocks: [2, 4, 12, 2]   # s1-s4, the paper's CoAtNet-3 (its configs never use this)
-    channels: [64, 128, 256, 512, 1024]   # s0 (stem)-s4: the authors' largest widths. The paper
-                            # gives no widths, and 76.4M is not reachable with theirs (CLAUDE.md)
-    image_size: 64          # n_mels = n_frames
+  name: coatnet
+  params:                   # their "bigger": 76.4M parameters, exactly the paper's CoAtNet-3
+    blocks: [6, 8, 10, 2]   # s1-s4 (their list [4, 6, 8, 10, 2] starts with the stem, which ignores it)
+    channels: [64, 192, 384, 512, 1024]
+    image_size: 64
     head_size: 32
-    dropout: 0.3            # attention output and feed-forward (authors' value)
-    authors_layout: false   # true = the authors' reshapes (positions and channels mixed)
-    kaiming_init: true      # authors' init_linear
+    dropout: 0.3
+    authors_layout: true    # their reshapes, which mix positions and channels
+    kaiming_init: true      # init_linear
 
-train:                      # Paper B settings (CLAUDE.md, Phase 3, Step 2)
+train:
   loss: cross_entropy
-  optimizer: adamw
-  lr: 1.0e-4                # authors' run script (paper gives no value)
-  weight_decay: 0.05        # authors' run script (paper gives no value)
-  no_decay_norm_bias: true  # true = no weight decay on norm layers and biases (authors' CoAtNet setup)
-  batch_size: 16
-  scheduler: cosine_warm_restarts   # stepped once per epoch
-  scheduler_t0: 20          # epochs to the first restart (authors' "chained" scheduler)
-  scheduler_t_mult: 1       # each cycle as long as the first
-  min_lr: 1.0e-7            # authors' eta_min
-  max_epochs: 1100
-  early_stopping_patience: 50   # epochs without a lower val loss
-  amp: true                 # mixed precision, GPU only
-  num_workers: 2            # DataLoader worker processes (0 = load in the main process)
-  checkpoint_every: 10      # save last.pt every N epochs (and always when training ends); ~0.8 GB each
+  optimizer: adam           # run script and saved name; the paper says AdamW
+  lr: 1.0e-4
+  weight_decay: 0.05        # with adam: L2 on the gradient
+  no_decay_norm_bias: false # partial_wd: false in config.yaml, and the run script does not set it. The
+                            # "partial_wd" in saved names is printed for every CoAtNet, whatever the setting
+  batch_size: auto          # train_model.py: power of two <= train clips / 10 (128 for rasca_all and public alnum36,
+                            # 32 for rasca_clean), except for the tasks in batch_size_saved
+  batch_size_saved:         # their rule gives 256 here, but the saved run (90.94%) used 128 (decided Nov 26 2026)
+    public/all63: 128
+  scheduler: cosine         # saved name (CosineAnnealingLR); the paper says warm restarts
+  scheduler_t0: 20          # T_max
+  min_lr: 1.0e-7
+  best_metric: val_top1     # best.pt = the epoch with the best val accuracy
+  stop_on: [val_loss, val_top1]   # stop when either has not improved for the patience
+  early_stopping_patience: 51     # theirs stops when the counter is > 50
+  max_epochs: 1500          # config.yaml; the paper says 1000
+  amp: false                # they train in full precision
+  num_workers: 2
+  checkpoint_every: 10      # last.pt is ~0.9 GB
 
 evaluate:
-  split: test
-  # Each subset is evaluated separately on `split`, with the stats of the training
-  # subset; results are also broken down per environment automatically.
-  subsets: [public_rasca_all, rasca_all, harrison_phone, harrison_zoom, mka, noiseless]
+  split: val                # train or val; test is only for the final model (scripts/test.py)
+  subsets: [public, practical, mka, noiseless, rasca_all, rasca_clean, rasca_noisy]
   top_k: 5                  # top-k accuracy and the k candidates saved per clip (for the LLM)
-  weak_contrast_db: 10      # clips whose peak is < this many dB above their median energy
-                            # are reported separately as "weak" (CLAUDE.md, Phase 2, Step 3)
-  ece_bins: 15              # bins for expected calibration error
+  weak_contrast_db: 10      # clips with a peak < this many dB above their median energy
+  ece_bins: 15

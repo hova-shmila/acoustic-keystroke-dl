@@ -9,6 +9,8 @@ import yaml
 from keystroke.data.dataset import build_dataset
 from keystroke.data.labels import load_labels, key_to_index
 from keystroke.data.subsets import load_manifest, select_rows
+from keystroke.data.dataset import make_augment, make_normalizer
+from keystroke.features.authors import pad_or_crop, stretch
 from keystroke.features.augment import Augment, random_masks, random_time_shift, time_stretch
 from keystroke.features.noise import GaussianNoise, add_noise_snr
 from keystroke.features.normalize import (Normalizer, compute_global_stats, load_stats,
@@ -229,3 +231,44 @@ def test_time_ordered_split():
     assert (first["split_time_ordered"] == "train").all() and (last["split_time_ordered"] == "test").all()
     sub = DATA["subsets"]["rasca_all"]
     assert len(select_rows(m, sub, "all63", "train", split_scheme="time_ordered")) == 2358
+
+
+# --- the authors' pipeline (features_rasca.yaml) ------------------------------
+
+RASCA = yaml.safe_load(Path("configs/features_rasca.yaml").read_text())
+
+
+def test_authors_stretch_matches_torchaudio():
+    import torchaudio
+    mel = torch.rand(1, 64, 71)
+    for rate in (0.85, 1.25):
+        theirs = torchaudio.transforms.TimeStretch(fixed_rate=rate, n_freq=64)(mel).to(torch.float32)
+        ours = stretch(mel, rate)
+        assert ours.shape == theirs.shape and torch.allclose(ours, theirs, atol=1e-4)
+
+
+def test_authors_pad_crop_and_fixed_draws():
+    assert pad_or_crop(torch.ones(1, 64, 80), 64).shape == (1, 64, 64)
+    padded = pad_or_crop(torch.ones(1, 64, 63), 64)
+    assert padded[..., -1].sum() == 0 and padded[..., :63].all()
+    a, b, c = (make_augment(RASCA, seed) for seed in (1, 1, 2))
+    assert a.rates == b.rates and a.masks == b.masks and a.rates != c.rates  # once per run, from the seed
+    assert 0.8 <= a.rates[0] <= 0.9 and 1.2 <= a.rates[1] <= 1.3
+
+
+def test_authors_dataset():
+    m = _manifest_or_skip()
+    stats = make_normalizer(RASCA, "public", "all63")
+    assert stats("phone") == stats("mka")                                    # training: the subset's row
+    own = make_normalizer(RASCA, "public", "all63", evaluation=True)
+    assert own("phone") != own("mka")                                        # evaluation: each folder's row
+    args = (m, None, DATA["subsets"], RASCA, "public", "all63")
+    val = build_dataset(*args, "val", stats)
+    for i in range(0, len(val), 25):
+        spec, label = val[i]
+        assert spec.shape == (1, 64, 64) and torch.isfinite(spec).all() and 0 <= label < 63
+    assert torch.equal(val[0][0], val[0][0])
+    train = build_dataset(*args, "train", stats, make_augment(RASCA, 0))
+    assert train[0][0].shape == (1, 64, 64) and not torch.equal(train[0][0], train[0][0])
+    with pytest.raises(ValueError):
+        build_dataset(*args, "test", stats, make_augment(RASCA, 0))

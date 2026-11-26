@@ -16,7 +16,7 @@ Usage in a training script:
     with Run.start(train_cfg, data_cfg, features_cfg) as run:
         for epoch in ...:
             run.log_epoch(epoch=epoch, train_loss=..., val_loss=..., ...)
-        run.log_eval("test_rasca_all", subset, split, labels, y_true, probs, meta)
+        run.log_eval("val_rasca_all", subset, split, labels, y_true, probs, meta)
     # status becomes "completed", or "failed" (with the error) if an exception escapes
 
 To continue a run that was cut off: `Run.resume(run_dir)`, then `run.rewind(epoch)` to the
@@ -169,6 +169,20 @@ class Run:
         return run
 
     @classmethod
+    def open(cls, run_dir: str | Path) -> "Run":
+        """Open a finished run folder to add evaluations; status and timing are left as they are."""
+        run_dir = Path(run_dir).resolve()
+        if not (run_dir / "run.json").exists():
+            raise FileNotFoundError(f"{run_dir} is not a run folder (no run.json)")
+        return cls(run_dir, yaml.safe_load((run_dir / "config.yaml").read_text()),
+                   json.loads((run_dir / "run.json").read_text()))
+
+    def mark_final_test(self) -> None:
+        """Record that this run is a final model that was tested (scripts/test.py)."""
+        self.info["final_test"] = {"at": _now(), **_git_info()}
+        self._save()
+
+    @classmethod
     def resume(cls, run_dir: str | Path) -> "Run":
         """Reopen an existing run folder (e.g. after a Colab disconnect); its config.yaml is kept as is."""
         run_dir = Path(run_dir)
@@ -190,13 +204,18 @@ class Run:
         """Drop epochs logged after `last_epoch` (the checkpoint resumed from) and recompute the best epoch."""
         self.epochs = [e for e in self.epochs if e["epoch"] <= last_epoch]
         pd.DataFrame(self.epochs).to_csv(self.dir / "history.csv", index=False)
-        self.info.update(epochs_run=len(self.epochs), best_epoch=None, best_val_loss=None)
-        for e in self.epochs:
-            val = e.get("val_loss")
-            if val is not None and not pd.isna(val) and (
-                    self.info["best_val_loss"] is None or val < self.info["best_val_loss"]):
-                self.info.update(best_val_loss=float(val), best_epoch=int(e["epoch"]))
+        self._update_best()
         self._save()
+
+    def _update_best(self) -> None:
+        """Best epoch by train.best_metric (default val_loss); best_val_loss is the loss at that epoch."""
+        metric = self.config["train"].get("train", {}).get("best_metric", "val_loss")
+        rows = [e for e in self.epochs if e.get(metric) is not None and not pd.isna(e[metric])]
+        pick = min if metric.endswith("loss") else max  # both keep the first of equal values
+        best = pick(rows, key=lambda e: e[metric]) if rows else None
+        loss = best.get("val_loss") if best else None
+        self.info.update(epochs_run=len(self.epochs), best_epoch=int(best["epoch"]) if best else None,
+                         best_val_loss=None if loss is None else float(loss))
 
     def __enter__(self) -> "Run":
         return self
@@ -225,10 +244,7 @@ class Run:
             raise ValueError("log_epoch needs an 'epoch' value")
         self.epochs.append(values)
         pd.DataFrame(self.epochs).to_csv(self.dir / "history.csv", index=False)
-        self.info["epochs_run"] = len(self.epochs)
-        val = values.get("val_loss")
-        if val is not None and (self.info["best_val_loss"] is None or val < self.info["best_val_loss"]):
-            self.info.update(best_val_loss=float(val), best_epoch=int(values["epoch"]))
+        self._update_best()
         self._save()
 
     def log_eval(self, name: str, subset: str, split: str, labels: list[str],

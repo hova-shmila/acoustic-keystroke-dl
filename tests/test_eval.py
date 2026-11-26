@@ -6,6 +6,7 @@ import pytest
 import yaml
 from pathlib import Path
 
+from keystroke.eval.checkpoint import check_final_test, check_training_split
 from keystroke.eval.metrics import evaluate, summary_metrics, top_k_hits
 from keystroke.eval.runs import Run, config_diff, export_results, find_resumable, load_runs
 
@@ -125,3 +126,31 @@ def test_export_results_skips_checkpoints(tmp_path):
     assert not (copied / "checkpoints").exists()
     assert (dst / "history.csv").exists() and (dst / "dashboard.html").exists()
     assert (run.dir / "checkpoints" / "last.pt").exists()  # the source keeps its checkpoints
+
+
+def test_test_split_is_for_the_final_model_only(tmp_path):
+    for cfg in ("train.yaml", "train_coatnet3.yaml"):
+        check_training_split(yaml.safe_load(Path("configs", cfg).read_text())["evaluate"]["split"])
+    with pytest.raises(ValueError):
+        check_training_split("test")
+
+    def finished(seed=0, lr=1e-4, class_set="alnum36", max_clips=None):
+        train, data, feats = _cfgs(tmp_path)
+        train["run"]["seed"], train["train"]["lr"] = seed, lr
+        train["data"].update(class_set=class_set, max_clips=max_clips)
+        with Run.start(train, data, feats) as run:
+            pass
+        return Run.open(run.dir)
+
+    final = finished()
+    check_final_test(final)
+    final.mark_final_test()
+    with pytest.raises(RuntimeError, match="already tested"):
+        check_final_test(Run.open(final.dir))        # once per run
+    check_final_test(finished(seed=1))               # another seed of the same model
+    check_final_test(finished(class_set="all63"))    # another task
+    with pytest.raises(RuntimeError, match="another model"):
+        check_final_test(finished(lr=1e-3))          # a different model for the same task
+    with pytest.raises(RuntimeError, match="smoke"):
+        check_final_test(finished(max_clips=32))
+

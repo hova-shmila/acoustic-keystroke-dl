@@ -22,26 +22,70 @@ def seed_everything(seed: int) -> None:
 
 
 def make_optimizer(model: nn.Module, cfg: dict) -> torch.optim.Optimizer:
-    if cfg["optimizer"] != "adamw":
+    optimizers = {"adamw": torch.optim.AdamW, "adam": torch.optim.Adam}  # adam: weight decay is L2, added to the gradient
+    if cfg["optimizer"] not in optimizers:
         raise ValueError(f"Unknown optimizer '{cfg['optimizer']}'")
+    opt = optimizers[cfg["optimizer"]]
     if not cfg.get("no_decay_norm_bias", False):
-        return torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
+        return opt(model.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
     # The authors' CoAtNet setup: no weight decay on norm layers and on biases (incl. the relative position bias)
     decay, no_decay = [], []
     for module in model.modules():
         for name, p in module.named_parameters(recurse=False):
             norm = isinstance(module, (nn.BatchNorm2d, nn.LayerNorm))
             (no_decay if norm or name.endswith("bias") else decay).append(p)
-    return torch.optim.AdamW([{"params": decay, "weight_decay": cfg["weight_decay"]},
-                              {"params": no_decay, "weight_decay": 0.0}], lr=cfg["lr"])
+    return opt([{"params": decay, "weight_decay": cfg["weight_decay"]},
+                {"params": no_decay, "weight_decay": 0.0}], lr=cfg["lr"])
 
 
 def make_scheduler(optimizer: torch.optim.Optimizer, cfg: dict):
     """Stepped once per epoch."""
+    if cfg["scheduler"] == "cosine":  # no restarts: down for T_max epochs, then back up, and so on
+        return torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=cfg["scheduler_t0"], eta_min=cfg["min_lr"])
     if cfg["scheduler"] != "cosine_warm_restarts":
         raise ValueError(f"Unknown scheduler '{cfg['scheduler']}'")
     return torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(
         optimizer, T_0=cfg["scheduler_t0"], T_mult=cfg["scheduler_t_mult"], eta_min=cfg["min_lr"])
+
+
+def resolve_batch_size(batch_size: int | str, n_train: int, task: str = "", saved: dict | None = None) -> int:
+    """"auto" is the authors' rule: the largest power of two not above a tenth of the train clips,
+    unless `saved` gives the batch size of their saved run for this task ("<subset>/<class_set>")."""
+    if batch_size != "auto":
+        return batch_size
+    if task in (saved or {}):
+        return saved[task]
+    return 2 ** max((n_train // 10).bit_length() - 1, 0)
+
+
+class EarlyStopping:
+    """Tracks the best value of every metric in `stop_on` and of `best_metric`.
+
+    `is_best`: best_metric improved this epoch (best.pt is saved). `done`: any metric in stop_on
+    has not improved for `patience` epochs. Losses improve downwards, everything else upwards.
+    """
+
+    def __init__(self, best_metric: str, stop_on: list[str], patience: int):
+        self.best_metric, self.stop_on, self.patience = best_metric, stop_on, patience
+        self.best, self.bad, self.is_best = {}, {}, False
+
+    def update(self, row: dict) -> None:
+        for m in {self.best_metric, *self.stop_on}:
+            improved = m not in self.best or (row[m] < self.best[m] if m.endswith("loss") else row[m] > self.best[m])
+            if improved:
+                self.best[m] = row[m]
+            self.bad[m] = 0 if improved else self.bad[m] + 1
+        self.is_best = self.bad[self.best_metric] == 0
+
+    @property
+    def done(self) -> bool:
+        return any(self.bad.get(m, 0) >= self.patience for m in self.stop_on)
+
+    def state_dict(self) -> dict:
+        return {"best": dict(self.best), "bad": dict(self.bad)}
+
+    def load_state_dict(self, state: dict) -> None:
+        self.best, self.bad = dict(state["best"]), dict(state["bad"])
 
 
 def make_loss(cfg: dict) -> nn.Module:

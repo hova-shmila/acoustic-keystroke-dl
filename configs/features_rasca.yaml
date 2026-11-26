@@ -1,0 +1,51 @@
+# The R-ASCA authors' feature pipeline (features/authors.py), matching their code
+# (KeystrokeDetection/src/utils/loading.py), for the reproduction. Our own pipeline is features.yaml.
+
+frontend: authors
+
+authors:
+  sample_rate: 22000     # assumed for every clip; the 44.1 kHz Noiseless clips are not resampled
+  n_mels: 64
+  n_frames: 64           # log2 spectrogram cropped to its first 64 frames, or zero-padded on the right
+  short: {n_fft: 512, hop_length: 128}
+  long: {n_fft: 1024, hop_length: 256}
+  long_over_s: 0.5       # clips longer than this (Harrison) use `long`
+  # Waveform mean/std, from the authors' file. Their code always reads the alphanumeric file, also
+  # for the full-keyboard task. Its practical and noiseless rows are identical (their copy error).
+  stats_file: data/raw/KeystrokeDetection/R-ASCA/waveform_stats_alnum.csv
+  stats_group:           # row used for training and the validation loss: training subset -> row
+    rasca_all: custom
+    rasca_clean: custom_mac
+    rasca_noisy: custom_noisy
+    practical: practical
+    harrison_phone: practical
+    harrison_zoom: practical
+    mka: mka
+    noiseless: noiseless
+    public: all
+    public_rasca_clean: all_w_custom
+    public_rasca_all: all_w_custom_noisy
+  stats_folder:          # row used for evaluation sets: each clip's own folder, as in their test loaders
+    clean: custom_mac
+    outdoor: custom_open_window
+    dishwasher: custom_dishwasher
+    washing_machine: custom_washing_machine
+    phone: practical
+    zoom: practical
+    mka: mka
+    noiseless: noiseless
+
+normalization:
+  mode: authors_waveform   # the waveform z-score above; spectrograms are not normalized
+
+# Train split only. [low, high] values are drawn once per run; masks are applied in this order.
+augmentation:
+  time_stretch:
+    p: 0.8                 # half of this for each rate
+    rates: [[0.8, 0.9], [1.2, 1.3]]
+  mask_p: 0.4
+  masks:
+    - {axis: freq, width: 3}
+    - {axis: time, width: [1, 4]}
+    - {axis: freq, width: [1, 5]}
+    - {axis: time, width: [1, 6]}

@@ -31,6 +31,8 @@ train:                      # Paper B settings (CLAUDE.md, Phase 3, Step 2)
   scheduler_t0: 20          # epochs to the first restart (authors' "chained" scheduler)
   scheduler_t_mult: 1       # each cycle as long as the first
   min_lr: 1.0e-7            # authors' eta_min
+  best_metric: val_loss     # best.pt = the epoch with the best value
+  stop_on: [val_loss]       # stop when any of these has not improved for the patience
   max_epochs: 1100
   early_stopping_patience: 50   # epochs without a lower val loss
   amp: true                 # mixed precision, GPU only
@@ -38,7 +40,7 @@ train:                      # Paper B settings (CLAUDE.md, Phase 3, Step 2)
   checkpoint_every: 1       # save last.pt every N epochs (and always when training ends)
 
 evaluate:
-  split: test
+  split: val                # train or val; test is only for the final model (scripts/test.py)
   # Each subset is evaluated separately on `split`, with the stats of the training
   # subset; results are also broken down per environment automatically.
   subsets: [rasca_all]

@@ -327,7 +327,7 @@ if (lrCols.length) lineChart(card($("#curves"), "Learning rate", "Per epoch (x a
 
 // evaluation sets
 const evNames = Object.keys(D.evals);
-if (!evNames.length) { $("#evals").append(el("div", { class: "card empty" }, "No evaluation yet: results appear here when the run evaluates its test sets.")); }
+if (!evNames.length) { $("#evals").append(el("div", { class: "card empty" }, "No evaluation yet: results appear here when training finishes (val), and after the final test.")); }
 else {
   const sel = $("#evalsel");
   for (const n of evNames) sel.append(el("option", { value: n }, `${n}  (${D.evals[n].split}, ${D.evals[n].overall.n} clips)`));
