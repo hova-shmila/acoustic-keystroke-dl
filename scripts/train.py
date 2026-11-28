@@ -7,7 +7,9 @@ is never read here: it is only for the final model (scripts/test.py). Everything
 logged to a run folder (eval/runs.py): config, per-epoch history, metrics, dashboards.
 
 Checkpoints go to <run folder>/checkpoints/: last.pt (full state, for resuming) and
-best.pt (weights of the epoch with the best `train.best_metric`).
+best.pt (weights of the epoch with the best `train.best_metric`). Both are written together,
+every `train.checkpoint_every` epochs and at the end, so after a disconnect best.pt never comes
+from an epoch that resuming drops. The best weights wait in memory in between.
 
 Usage:
     python scripts/train.py [--config configs/train.yaml] [--set key=value ...]
@@ -118,6 +120,10 @@ def train(run: Run) -> None:
         set_rng_state(state["rng"], loader_gen)
         stopper.load_state_dict(state["stopper"])
         start_epoch, done = state["epoch"] + 1, state["done"]
+        best_file = ckpt_dir / "best.pt"
+        if best_file.exists() and load_checkpoint(best_file, torch.device("cpu"))["epoch"] > state["epoch"]:
+            raise RuntimeError(f"{best_file} is newer than last.pt (epoch {state['epoch']}): the run was cut off "
+                               "between writing the two; start a new run")
         run.rewind(state["epoch"])
         print(f"Resumed from epoch {state['epoch']} (best {tr['best_metric']} {stopper.best[tr['best_metric']]:.4f})")
     elif run.epochs:
@@ -126,7 +132,13 @@ def train(run: Run) -> None:
     print(f"{cfg['model']['name']}: {count_parameters(model):,} parameters | device {device} | "
           f"train {len(train_ds)} clips, val {len(val_ds)} clips, {len(labels)} classes, batch size {batch_size}")
 
+    best_state = None  # weights of a new best epoch, written to best.pt at the next checkpoint
+
     def checkpoint(epoch: int) -> None:
+        nonlocal best_state
+        if best_state is not None:  # before last.pt: a resume from last.pt then never finds a newer best.pt
+            save_checkpoint(ckpt_dir / "best.pt", best_state)
+            best_state = None
         save_checkpoint(ckpt_dir / "last.pt", {
             "epoch": epoch, "model": model.state_dict(), "optimizer": optimizer.state_dict(),
             "scheduler": scheduler.state_dict(), "scaler": scaler.state_dict(),
@@ -145,12 +157,11 @@ def train(run: Run) -> None:
         row = dict(epoch=epoch, train_loss=fit["loss"], val_loss=val["loss"], train_top1=fit["top1"],
                       val_top1=val["top1"], **{f"val_{k}": val[k]}, val_f1_macro=val["f1_macro"],
                       lr=lr, epoch_time_s=round(time.time() - t0, 2))
-        run.log_epoch(**row)
-
         stopper.update(row)
         if stopper.is_best:
-            save_checkpoint(ckpt_dir / "best.pt", {"epoch": epoch, "model": model.state_dict()})
+            best_state = {"epoch": epoch, "model": {name: w.detach().to("cpu", copy=True) for name, w in model.state_dict().items()}}
         done = stopper.done or epoch == tr["max_epochs"]
+        run.log_epoch(**row)
         print(f"epoch {epoch:4d}  train loss {fit['loss']:.4f} top1 {fit['top1']:.3f}  "
               f"val loss {val['loss']:.4f} top1 {val['top1']:.3f} {k} {val[k]:.3f}  "
               f"lr {lr:.2e}  {time.time() - t0:.1f}s" + ("  *" if stopper.is_best else ""))
