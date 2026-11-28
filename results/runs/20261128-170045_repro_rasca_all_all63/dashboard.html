@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>repro_rasca_all_all63 · run</title><style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --ring: rgba(11,11,11,0.10);
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a;
+  --good: #0ca30c; --warning: #fab219; --critical: #d03b3b; --info: #2a78d6;
+  --seq-0: #f3f7fd; --seq-1: #cde2fb; --seq-2: #86b6ef; --seq-3: #3987e5; --seq-4: #1c5cab; --seq-5: #0d366b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+    --seq-0: #1f2530; --seq-1: #104281; --seq-2: #1c5cab; --seq-3: #2a78d6; --seq-4: #6da7ec; --seq-5: #cde2fb;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+  --seq-0: #1f2530; --seq-1: #104281; --seq-2: #1c5cab; --seq-3: #2a78d6; --seq-4: #6da7ec; --seq-5: #cde2fb;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 22px; margin: 0; } h2 { font-size: 16px; margin: 0 0 4px; } h3 { font-size: 14px; margin: 0 0 8px; }
+.sub { color: var(--ink-2); margin: 2px 0 0; }
+.muted { color: var(--muted); }
+a { color: var(--s1); }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 12px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--ink-2); font-size: 13px; margin: 8px 0 16px; }
+.meta b { color: var(--ink); font-weight: 600; }
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 99px; border: 1px solid var(--ring); background: var(--surface); }
+.status i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 16px; }
+select, input[type=search] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--ring); border-radius: 6px; padding: 5px 8px; }
+.grid { display: grid; gap: 16px; }
+.g2 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); }
+.g3 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 16px; min-width: 0; }
+.card .note { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 12px 14px; }
+.tile .label { color: var(--ink-2); font-size: 13px; }
+.tile .value { font-size: 26px; font-weight: 600; margin-top: 2px; }
+.tile.hero .value { font-size: 48px; line-height: 1.1; }
+.tile .detail { color: var(--muted); font-size: 12px; }
+section { margin-top: 16px; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--ink-2); font-weight: 600; cursor: pointer; user-select: none; position: sticky; top: 0; background: var(--surface); }
+th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+th .arrow { color: var(--muted); font-size: 11px; }
+td.wrap { white-space: normal; min-width: 220px; color: var(--ink-2); }
+tr:hover td { background: color-mix(in srgb, var(--s1) 6%, transparent); }
+.scroll { max-height: 460px; overflow: auto; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ink-2); margin: 0 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 14px; height: 2px; border-radius: 1px; }
+.legend i.box { height: 10px; width: 10px; border-radius: 2px; }
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface); color: var(--ink); border: 1px solid var(--ring);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); display: none; max-width: 340px; }
+#tip .t { color: var(--ink-2); margin-bottom: 4px; }
+#tip .row { display: flex; align-items: center; gap: 8px; }
+#tip .row b { font-variant-numeric: tabular-nums; }
+#tip .key { width: 12px; height: 2px; display: inline-block; }
+details summary { cursor: pointer; color: var(--ink-2); }
+pre { font-size: 12px; overflow: auto; max-height: 420px; background: var(--page); padding: 12px; border-radius: 6px; }
+.empty { color: var(--muted); padding: 24px 0; text-align: center; }
+.hit { fill: transparent; }
+</style></head>
+<body><main>
+<div class="head"><div><h1 id="title"></h1><p class="sub" id="runid"></p></div><div id="status"></div></div>
+<p class="sub"><a href="../dashboard.html">← all runs</a> <span class="muted" id="live"></span></p>
+<div class="meta" id="meta"></div>
+<h2>Training</h2>
+<div class="grid g3" id="curves" style="margin:8px 0 24px"></div>
+<div class="head"><h2>Evaluation</h2><label hidden><select id="evalsel" aria-label="Evaluation set"></select></label></div>
+<div id="evals"></div>
+<section class="card"><h3>Files</h3><p id="files"></p>
+<details><summary>Exact configuration of this run</summary><pre id="config"></pre></details></section>
+</main>
+<script id="data" type="application/json">{"info": {"run_id": "20261128-170045_repro_rasca_all_all63", "name": "repro_rasca_all_all63", "status": "failed", "started": "2026-11-28T17:00:46", "finished": "2026-11-28T17:52:05", "duration_s": 3079.1, "epochs_run": 26, "best_epoch": 24, "best_val_loss": 5.815143585205078, "settings": {"model": "coatnet", "subset": "rasca_all", "class_set": "all63", "split_scheme": "repo", "normalization": "authors_waveform", "seed": 42}, "git_commit": "e9edf026211ed2ebd942ec9964cd7949c0ceaa36", "git_dirty": false, "device": "Tesla T4", "evals": {}, "error": "TypeError: RNG state must be a torch.ByteTensor", "training": {"parameters": 76437151, "batch_size": 128, "train_clips": 2358, "val_clips": 456, "classes": 63, "best_metric": "val_top1", "stop_on": ["val_loss", "val_top1"], "patience": 51, "max_epochs": 1500, "epochs_without_improvement": {"val_top1": 2, "val_loss": 1}, "stopped": null}, "resumed": [{"at": "2026-11-28T17:51:38", "commit": "e9edf026211ed2ebd942ec9964cd7949c0ceaa36", "dirty": false}], "top_k": 5}, "history": [{"epoch": 1, "train_loss": 28.66180778419294, "val_loss": 14.507816314697266, "train_top1": 0.0224766751484308, "val_top1": 0.0241228070175438, "val_top5": 0.1118421052631579, "val_f1_macro": 0.0083609196500373, "lr": 0.0001, "epoch_time_s": 16.19}, {"epoch": 2, "train_loss": 17.863485751261237, "val_loss": 11.245911598205566, "train_top1": 0.0318066157760814, "val_top1": 0.0394736842105263, "val_top5": 0.1271929824561403, "val_f1_macro": 0.0323082208401989, "lr": 9.938503261272712e-05, "epoch_time_s": 13.34}, {"epoch": 3, "train_loss": 13.591047836219587, "val_loss": 10.319293022155762, "train_top1": 0.0398642917726887, "val_top1": 0.043859649122807, "val_top5": 0.1535087719298245, "val_f1_macro": 0.0273246565731161, "lr": 9.755527298894292e-05, "epoch_time_s": 13.31}, {"epoch": 4, "train_loss": 11.489560081960793, "val_loss": 10.715487480163574, "train_top1": 0.058100084817642, "val_top1": 0.0482456140350877, "val_top5": 0.1600877192982456, "val_f1_macro": 0.0321401026282868, "lr": 9.455577588320898e-05, "epoch_time_s": 13.41}, {"epoch": 5, "train_loss": 10.431346731533733, "val_loss": 9.657197952270508, "train_top1": 0.0576759966072943, "val_top1": 0.0635964912280701, "val_top5": 0.1885964912280701, "val_f1_macro": 0.0428150004013048, "lr": 9.046039886902864e-05, "epoch_time_s": 13.52}, {"epoch": 6, "train_loss": 9.56659893508277, "val_loss": 8.487005233764648, "train_top1": 0.0835453774385072, "val_top1": 0.0833333333333333, "val_top5": 0.2346491228070175, "val_f1_macro": 0.0636426748403953, "lr": 8.536998372026806e-05, "epoch_time_s": 13.78}, {"epoch": 7, "train_loss": 8.732175470712935, "val_loss": 8.562596321105957, "train_top1": 0.0916030534351145, "val_top1": 0.0745614035087719, "val_top5": 0.2105263157894736, "val_f1_macro": 0.0540743423146248, "lr": 7.940987335200905e-05, "epoch_time_s": 14.03}, {"epoch": 8, "train_loss": 8.170530100815169, "val_loss": 7.733869075775146, "train_top1": 0.1098388464800678, "val_top1": 0.0701754385964912, "val_top5": 0.2565789473684211, "val_f1_macro": 0.0518940010883961, "lr": 7.272682546199038e-05, "epoch_time_s": 14.34}, {"epoch": 9, "train_loss": 7.330240629404859, "val_loss": 7.581642627716064, "train_top1": 0.1200169635284139, "val_top1": 0.0745614035087719, "val_top5": 0.2565789473684211, "val_f1_macro": 0.0550006463913874, "lr": 6.548539886902865e-05, "epoch_time_s": 14.65}, {"epoch": 10, "train_loss": 6.96747542762271, "val_loss": 6.81102466583252, "train_top1": 0.1399491094147582, "val_top1": 0.0811403508771929, "val_top5": 0.3070175438596491, "val_f1_macro": 0.0679919287842241, "lr": 5.786390152875956e-05, "epoch_time_s": 15.18}, {"epoch": 11, "train_loss": 6.330809325460057, "val_loss": 6.878400802612305, "train_top1": 0.1717557251908397, "val_top1": 0.0745614035087719, "val_top5": 0.2828947368421052, "val_f1_macro": 0.0524870376310507, "lr": 5.005000000000002e-05, "epoch_time_s": 16.31}, {"epoch": 12, "train_loss": 6.186554549203473, "val_loss": 6.580132007598877, "train_top1": 0.1573367260390161, "val_top1": 0.087719298245614, "val_top5": 0.2872807017543859, "val_f1_macro": 0.0697640163997113, "lr": 4.22360984712405e-05, "epoch_time_s": 17.19}, {"epoch": 13, "train_loss": 5.761127392653189, "val_loss": 6.394180774688721, "train_top1": 0.1836301950805767, "val_top1": 0.1030701754385964, "val_top5": 0.2960526315789473, "val_f1_macro": 0.083666665978464, "lr": 3.4614601130971394e-05, "epoch_time_s": 16.08}, {"epoch": 14, "train_loss": 5.3317774828457045, "val_loss": 6.314833164215088, "train_top1": 0.2082273112807464, "val_top1": 0.1052631578947368, "val_top5": 0.293859649122807, "val_f1_macro": 0.0913655857955002, "lr": 2.737317453800965e-05, "epoch_time_s": 15.76}, {"epoch": 15, "train_loss": 5.129073666757805, "val_loss": 6.125572681427002, "train_top1": 0.2069550466497031, "val_top1": 0.0986842105263157, "val_top5": 0.293859649122807, "val_f1_macro": 0.0814224395650069, "lr": 2.069012664799098e-05, "epoch_time_s": 15.77}, {"epoch": 16, "train_loss": 5.098896329538412, "val_loss": 6.193037509918213, "train_top1": 0.2209499575911789, "val_top1": 0.1140350877192982, "val_top5": 0.3070175438596491, "val_f1_macro": 0.0928159947860734, "lr": 1.473001627973196e-05, "epoch_time_s": 15.8}, {"epoch": 17, "train_loss": 4.920575267283769, "val_loss": 5.928330898284912, "train_top1": 0.2217981340118744, "val_top1": 0.1162280701754386, "val_top5": 0.3026315789473684, "val_f1_macro": 0.0928014062026251, "lr": 9.639601130971385e-06, "epoch_time_s": 15.77}, {"epoch": 18, "train_loss": 4.851306001648648, "val_loss": 5.972472667694092, "train_top1": 0.2213740458015267, "val_top1": 0.1206140350877193, "val_top5": 0.3092105263157895, "val_f1_macro": 0.1012986525112428, "lr": 5.544224116791031e-06, "epoch_time_s": 15.7}, {"epoch": 19, "train_loss": 4.795819316909311, "val_loss": 5.91469144821167, "train_top1": 0.2222222222222222, "val_top1": 0.1228070175438596, "val_top5": 0.3135964912280701, "val_f1_macro": 0.1006290784489795, "lr": 2.5447270110570818e-06, "epoch_time_s": 15.68}, {"epoch": 20, "train_loss": 4.89072795678641, "val_loss": 5.941058158874512, "train_top1": 0.2387616624257845, "val_top1": 0.1206140350877193, "val_top5": 0.3070175438596491, "val_f1_macro": 0.0993123174698913, "lr": 7.149673872728742e-07, "epoch_time_s": 15.61}, {"epoch": 21, "train_loss": 4.830981503309488, "val_loss": 5.890729904174805, "train_top1": 0.2234944868532654, "val_top1": 0.1228070175438596, "val_top5": 0.3048245614035088, "val_f1_macro": 0.1029065942720732, "lr": 1e-07, "epoch_time_s": 15.17}, {"epoch": 22, "train_loss": 4.8399244107059545, "val_loss": 5.860008716583252, "train_top1": 0.2256149279050042, "val_top1": 0.1206140350877193, "val_top5": 0.3157894736842105, "val_f1_macro": 0.1005116622437165, "lr": 7.149673872728684e-07, "epoch_time_s": 16.42}, {"epoch": 23, "train_loss": 4.7443411206673325, "val_loss": 5.9270124435424805, "train_top1": 0.234520780322307, "val_top1": 0.1206140350877193, "val_top5": 0.3070175438596491, "val_f1_macro": 0.0992004217045988, "lr": 2.54472701105707e-06, "epoch_time_s": 15.99}, {"epoch": 24, "train_loss": 4.671248151246929, "val_loss": 5.815143585205078, "train_top1": 0.2370653095843935, "val_top1": 0.1271929824561403, "val_top5": 0.3092105263157895, "val_f1_macro": 0.1028990445279683, "lr": 5.544224116791023e-06, "epoch_time_s": 14.55}, {"epoch": 25, "train_loss": 4.941969243826959, "val_loss": 5.812230587005615, "train_top1": 0.231128074639525, "val_top1": 0.1184210526315789, "val_top5": 0.3267543859649123, "val_f1_macro": 0.0976354031360028, "lr": 9.63960113097137e-06, "epoch_time_s": 14.54}, {"epoch": 26, "train_loss": 4.819939989877819, "val_loss": 5.835257053375244, "train_top1": 0.231128074639525, "val_top1": 0.1206140350877193, "val_top5": 0.3179824561403508, "val_f1_macro": 0.0969281315354629, "lr": 1.4730016279731945e-05, "epoch_time_s": 14.76}], "evals": {}, "files": ["config.yaml", "history.csv", "run.json"], "config_text": "train:\n  features_config: configs/features_rasca.yaml\n  run:\n    name: repro_rasca_all_all63\n    root: /content/drive/MyDrive/acoustic-keystroke/runs\n    seed: 42\n  data:\n    subset: rasca_all\n    class_set: all63\n    split_scheme: repo\n    max_clips: null\n  model:\n    name: coatnet\n    params:\n      blocks:\n      - 6\n      - 8\n      - 10\n      - 2\n      channels:\n      - 64\n      - 192\n      - 384\n      - 512\n      - 1024\n      image_size: 64\n      head_size: 32\n      dropout: 0.3\n      authors_layout: true\n      kaiming_init: true\n  train:\n    loss: cross_entropy\n    optimizer: adam\n    lr: 0.0001\n    weight_decay: 0.05\n    no_decay_norm_bias: false\n    batch_size: auto\n    batch_size_saved:\n      public/all63: 128\n    scheduler: cosine\n    scheduler_t0: 20\n    min_lr: 1.0e-07\n    best_metric: val_top1\n    stop_on:\n    - val_loss\n    - val_top1\n    early_stopping_patience: 51\n    max_epochs: 1500\n    amp: false\n    num_workers: 2\n    checkpoint_every: 10\n  evaluate:\n    split: val\n    subsets:\n    - public\n    - practical\n    - mka\n    - noiseless\n    - rasca_all\n    - rasca_clean\n    - rasca_noisy\n    top_k: 5\n    weak_contrast_db: 10\n    ece_bins: 15\ndata:\n  source:\n    url: https://github.com/przybytniowskaj/KeystrokeDetection\n    commit: 1ef4724d175afc3e7d3817db5cc702f438c39005\n    dest: data/raw/KeystrokeDetection\n  raw_root: data/raw/KeystrokeDetection/R-ASCA\n  splits:\n  - train\n  - val\n  - test\n  processed_dir: data/processed\n  weights_root: D:/acoustic-keystroke/checkpoints\n  preprocess:\n    sample_rate: 22000\n    clip_samples: 8064\n    pre_peak_samples: 3300\n    energy_window: 256\n  datasets:\n    r_asca:\n      folders:\n        custom_mac: clean\n        custom_open_window: outdoor\n        custom_dishwasher: dishwasher\n        custom_washing_machine: washing_machine\n    harrison:\n      folders:\n        practical: null\n      file_prefixes:\n        mac_live: phone\n        mac_zoom: zoom\n    mka:\n      folders:\n        mka: mka\n    noiseless:\n      folders:\n        noiseless: noiseless\n  key_aliases:\n    lctrl: ctrl\n  subsets:\n    rasca_all:\n      dataset: r_asca\n      environments:\n      - clean\n      - outdoor\n      - dishwasher\n      - washing_machine\n    rasca_clean:\n      dataset: r_asca\n      environments:\n      - clean\n    rasca_noisy:\n      dataset: r_asca\n      environments:\n      - outdoor\n      - dishwasher\n      - washing_machine\n    harrison_phone:\n      dataset: harrison\n      environments:\n      - phone\n    harrison_zoom:\n      dataset: harrison\n      environments:\n      - zoom\n    practical:\n      dataset: harrison\n      environments:\n      - phone\n      - zoom\n    mka:\n      dataset: mka\n      environments:\n      - mka\n    noiseless:\n      dataset: noiseless\n      environments:\n      - noiseless\n    public:\n      include:\n      - dataset: mka\n        environments:\n        - mka\n      - dataset: harrison\n        environments:\n        - phone\n        - zoom\n      - dataset: noiseless\n        environments:\n        - noiseless\n    public_rasca_clean:\n      include:\n      - dataset: mka\n        environments:\n        - mka\n      - dataset: harrison\n        environments:\n        - phone\n        - zoom\n      - dataset: noiseless\n        environments:\n        - noiseless\n      - dataset: r_asca\n        environments:\n        - clean\n    public_rasca_all:\n      include:\n      - dataset: mka\n        environments:\n        - mka\n      - dataset: harrison\n        environments:\n        - phone\n        - zoom\n      - dataset: noiseless\n        environments:\n        - noiseless\n      - dataset: r_asca\n        environments:\n        - clean\n        - outdoor\n        - dishwasher\n        - washing_machine\nfeatures:\n  frontend: authors\n  authors:\n    sample_rate: 22000\n    n_mels: 64\n    n_frames: 64\n    short:\n      n_fft: 512\n      hop_length: 128\n    long:\n      n_fft: 1024\n      hop_length: 256\n    long_over_s: 0.5\n    stats_file: data/raw/KeystrokeDetection/R-ASCA/waveform_stats_alnum.csv\n    stats_group:\n      rasca_all: custom\n      rasca_clean: custom_mac\n      rasca_noisy: custom_noisy\n      practical: practical\n      harrison_phone: practical\n      harrison_zoom: practical\n      mka: mka\n      noiseless: noiseless\n      public: all\n      public_rasca_clean: all_w_custom\n      public_rasca_all: all_w_custom_noisy\n    stats_folder:\n      clean: custom_mac\n      outdoor: custom_open_window\n      dishwasher: custom_dishwasher\n      washing_machine: custom_washing_machine\n      phone: practical\n      zoom: practical\n      mka: mka\n      noiseless: noiseless\n  normalization:\n    mode: authors_waveform\n  augmentation:\n    time_stretch:\n      p: 0.8\n      rates:\n      - - 0.8\n        - 0.9\n      - - 1.2\n        - 1.3\n    mask_p: 0.4\n    masks:\n    - axis: freq\n      width: 3\n    - axis: time\n      width:\n      - 1\n      - 4\n    - axis: freq\n      width:\n      - 1\n      - 5\n    - axis: time\n      width:\n      - 1\n      - 6\nlabels:\n  alnum36:\n  - '0'\n  - '1'\n  - '2'\n  - '3'\n  - '4'\n  - '5'\n  - '6'\n  - '7'\n  - '8'\n  - '9'\n  - a\n  - b\n  - c\n  - d\n  - e\n  - f\n  - g\n  - h\n  - i\n  - j\n  - k\n  - l\n  - m\n  - n\n  - o\n  - p\n  - q\n  - r\n  - s\n  - t\n  - u\n  - v\n  - w\n  - x\n  - y\n  - z\n  all63:\n  - '0'\n  - '1'\n  - '2'\n  - '3'\n  - '4'\n  - '5'\n  - '6'\n  - '7'\n  - '8'\n  - '9'\n  - a\n  - b\n  - c\n  - d\n  - e\n  - f\n  - g\n  - h\n  - i\n  - j\n  - k\n  - l\n  - m\n  - n\n  - o\n  - p\n  - q\n  - r\n  - s\n  - t\n  - u\n  - v\n  - w\n  - x\n  - y\n  - z\n  - space\n  - enter\n  - tab\n  - caps\n  - esc\n  - delete\n  - lshift\n  - rshift\n  - ctrl\n  - lalt\n  - ralt\n  - lcmd\n  - rcmd\n  - up\n  - down\n  - left\n  - right\n  - apos\n  - backslash\n  - bracketopen\n  - bracketclose\n  - comma\n  - dash\n  - dot\n  - equal\n  - semicolon\n  - slash\ngit:\n  commit: e9edf026211ed2ebd942ec9964cd7949c0ceaa36\n  dirty: false\nversions:\n  python: 3.13.16\n  platform: Linux-6.6.159+-x86_64-with-glibc2.39\n  numpy: 2.4.6\n  torch: 2.14.1+cu130\n  torchaudio: 2.11.0+cu130\n  device: Tesla T4\n"}</script>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs = {}, text) {
+  const e = tag.startsWith("svg:") ? document.createElementNS(NS, tag.slice(4)) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) if (v !== undefined && v !== null) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+const pct = v => v === null || v === undefined || Number.isNaN(v) ? "–" : (100 * v).toFixed(1) + "%";
+const num = (v, d = 3) => v === null || v === undefined || Number.isNaN(v) ? "–" : Number(v).toFixed(d);
+const int = v => v === null || v === undefined ? "–" : Number(v).toLocaleString();
+const STATUS = { completed: ["var(--good)", "Completed"], running: ["var(--info)", "Running"],
+                 failed: ["var(--critical)", "Failed"], stopped: ["var(--warning)", "Stopped"] };
+function statusPill(s) {
+  const [c, label] = STATUS[s] || ["var(--muted)", s];
+  const p = el("span", { class: "status" }); p.append(el("i", { style: `background:${c}` }), document.createTextNode(label));
+  return p;
+}
+
+// tooltip -----------------------------------------------------------------
+const tip = el("div", { id: "tip" }); document.addEventListener("DOMContentLoaded", () => document.body.append(tip));
+function showTip(evt, title, rows) {
+  tip.replaceChildren();
+  if (title) tip.append(el("div", { class: "t" }, title));
+  for (const r of rows) {
+    const row = el("div", { class: "row" });
+    if (r.color) row.append(el("span", { class: "key", style: `background:${r.color}` }));
+    row.append(el("b", {}, r.value)); if (r.label) row.append(el("span", { class: "muted" }, r.label));
+    tip.append(row);
+  }
+  tip.style.display = "block";
+  const x = Math.min(evt.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+  const y = Math.min(evt.clientY + 14, window.innerHeight - tip.offsetHeight - 8);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+
+function legend(items, box = false) {
+  const lg = el("div", { class: "legend" });
+  for (const it of items) { const s = el("span"); s.append(el("i", { class: box ? "box" : "", style: `background:${it.color}` }), document.createTextNode(it.name)); lg.append(s); }
+  return lg;
+}
+const widthOf = host => Math.max(300, Math.round(host.getBoundingClientRect().width - 32));
+function niceTicks(lo, hi, n = 5) {
+  if (hi === lo) { hi = lo + 1; }
+  const step0 = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= step0);
+  const ticks = []; for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) ticks.push(+t.toFixed(10));
+  return ticks;
+}
+
+// line chart with crosshair -------------------------------------------------
+function lineChart(host, { series, xLabel = "epoch", yFormat = v => num(v), yMin, yMax, marker, markerLabel, height = 220 }) {
+  series = series.filter(s => s.points.length);
+  if (!series.length) { host.append(el("div", { class: "empty" }, "No data yet")); return; }
+  if (series.length > 1) host.append(legend(series));
+  const W = widthOf(host), H = height, m = { l: 52, r: 12, t: 8, b: 24 };
+  const xs = series.flatMap(s => s.points.map(p => p[0])), ys = series.flatMap(s => s.points.map(p => p[1]));
+  const x0 = Math.min(...xs), x1 = Math.max(...xs) === x0 ? x0 + 1 : Math.max(...xs);
+  let y0 = yMin ?? Math.min(...ys), y1 = yMax ?? Math.max(...ys);
+  if (yMin === undefined) { const pad = (y1 - y0) * 0.08 || 0.1; y0 -= pad; y1 += pad; }
+  const yt = niceTicks(y0, y1); y0 = Math.min(y0, yt[0]); y1 = Math.max(y1, yt[yt.length - 1]);
+  const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r), Y = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
+  const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, role: "img" });
+  for (const t of yt) {
+    svg.append(el("svg:line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: "var(--grid)", "stroke-width": 1 }));
+    svg.append(el("svg:text", { x: m.l - 6, y: Y(t) + 4, "text-anchor": "end" }, yFormat(t)));
+  }
+  for (const t of niceTicks(x0, x1, 6).filter(t => Number.isInteger(t) || x1 - x0 < 6))
+    svg.append(el("svg:text", { x: X(t), y: H - m.b + 16, "text-anchor": "middle" }, t));
+  svg.append(el("svg:line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "var(--axis)", "stroke-width": 1 }));
+  if (marker !== undefined && marker !== null) {
+    svg.append(el("svg:line", { x1: X(marker), x2: X(marker), y1: m.t, y2: H - m.b, stroke: "var(--axis)", "stroke-width": 1 }));
+    svg.append(el("svg:text", { x: X(marker) + 4, y: m.t + 10 }, markerLabel || ""));
+  }
+  for (const s of series) {
+    const d = s.points.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
+    svg.append(el("svg:path", { d, fill: "none", stroke: s.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    if (s.points.length === 1) svg.append(el("svg:circle", { cx: X(s.points[0][0]), cy: Y(s.points[0][1]), r: 4, fill: s.color, stroke: "var(--surface)", "stroke-width": 2 }));
+  }
+  const cross = el("svg:line", { y1: m.t, y2: H - m.b, stroke: "var(--muted)", "stroke-width": 1, visibility: "hidden" });
+  const dots = series.map(s => { const c = el("svg:circle", { r: 4, fill: s.color, stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" }); return c; });
+  svg.append(cross, ...dots);
+  const hit = el("svg:rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, class: "hit" });
+  const allX = [...new Set(xs)].sort((a, b) => a - b);
+  hit.addEventListener("pointermove", e => {
+    const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W;
+    const xv = x0 + (px - m.l) / (W - m.l - m.r) * (x1 - x0);
+    const near = allX.reduce((a, b) => Math.abs(b - xv) < Math.abs(a - xv) ? b : a);
+    cross.setAttribute("x1", X(near)); cross.setAttribute("x2", X(near)); cross.setAttribute("visibility", "visible");
+    const rows = [];
+    series.forEach((s, i) => {
+      const p = s.points.find(q => q[0] === near);
+      if (p) { dots[i].setAttribute("cx", X(p[0])); dots[i].setAttribute("cy", Y(p[1])); dots[i].setAttribute("visibility", "visible"); rows.push({ color: s.color, value: yFormat(p[1]), label: s.name }); }
+      else dots[i].setAttribute("visibility", "hidden");
+    });
+    showTip(e, `${xLabel} ${near}`, rows);
+  });
+  hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); hideTip(); });
+  svg.append(hit);
+  host.append(svg);
+}
+
+// grouped columns ------------------------------------------------------------
+function groupedBars(host, { categories, series, yFormat = pct, yMax = 1, height = 220 }) {
+  if (!categories.length) { host.append(el("div", { class: "empty" }, "No data")); return; }
+  if (series.length > 1) host.append(legend(series, true));
+  const W = widthOf(host), H = height, m = { l: 48, r: 8, t: 8, b: 28 };
+  const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, role: "img" });
+  const Y = v => H - m.b - v / yMax * (H - m.t - m.b);
+  for (const t of niceTicks(0, yMax, 4)) {
+    svg.append(el("svg:line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: "var(--grid)", "stroke-width": 1 }));
+    svg.append(el("svg:text", { x: m.l - 6, y: Y(t) + 4, "text-anchor": "end" }, yFormat(t)));
+  }
+  const band = (W - m.l - m.r) / categories.length;
+  const bw = Math.min(24, (band * 0.7 - 2 * (series.length - 1)) / series.length);
+  const groupW = series.length * bw + 2 * (series.length - 1);
+  categories.forEach((cat, ci) => {
+    const gx = m.l + ci * band + (band - groupW) / 2;
+    series.forEach((s, si) => {
+      const v = s.values[ci]; if (v === null || v === undefined) return;
+      const x = gx + si * (bw + 2), y = Y(v), h = H - m.b - y, r = Math.min(4, h, bw / 2);
+      const d = `M${x},${H - m.b}V${y + r}Q${x},${y} ${x + r},${y}H${x + bw - r}Q${x + bw},${y} ${x + bw},${y + r}V${H - m.b}Z`;
+      const bar = el("svg:path", { d, fill: s.color });
+      const hit = el("svg:rect", { x: x - 2, y: m.t, width: bw + 4, height: H - m.t - m.b, class: "hit" });
+      hit.addEventListener("pointermove", e => { bar.setAttribute("opacity", 0.8); showTip(e, cat, [{ color: s.color, value: yFormat(v), label: s.name + (s.notes ? " · " + s.notes[ci] : "") }]); });
+      hit.addEventListener("pointerleave", () => { bar.setAttribute("opacity", 1); hideTip(); });
+      svg.append(bar, hit);
+    });
+    const lbl = el("svg:text", { x: m.l + ci * band + band / 2, y: H - m.b + 16, "text-anchor": "middle" }, cat.length > band / 6.5 ? cat.slice(0, Math.max(3, Math.floor(band / 6.5) - 1)) + "…" : cat);
+    svg.append(lbl);
+  });
+  svg.append(el("svg:line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "var(--axis)", "stroke-width": 1 }));
+  host.append(svg);
+}
+
+// heatmap (row-normalized confusion matrix) -----------------------------------
+function heatmap(host, { labels, matrix }) {
+  const n = labels.length, cell = n > 40 ? 9 : 14, lab = 56;
+  const W = lab + n * cell + 4, H = lab + n * cell + 4;
+  const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, role: "img", style: `max-width:${W * 1.4}px` });
+  const steps = ["var(--seq-0)", "var(--seq-1)", "var(--seq-2)", "var(--seq-3)", "var(--seq-4)", "var(--seq-5)"];
+  const color = f => f <= 0 ? null : steps[Math.min(5, 1 + Math.floor(f * 5))];
+  const fs = n > 40 ? 7 : 9;
+  labels.forEach((k, i) => {
+    svg.append(el("svg:text", { x: lab - 4, y: lab + i * cell + cell * 0.75, "text-anchor": "end", style: `font-size:${fs}px` }, k));
+    svg.append(el("svg:text", { x: 0, y: 0, "text-anchor": "start", style: `font-size:${fs}px`, transform: `translate(${lab + i * cell + cell * 0.75},${lab - 4}) rotate(-90)` }, k));
+  });
+  svg.append(el("svg:rect", { x: lab, y: lab, width: n * cell, height: n * cell, fill: "var(--seq-0)" }));
+  matrix.forEach((row, i) => {
+    const tot = row.reduce((a, b) => a + b, 0);
+    row.forEach((c, j) => {
+      const f = tot ? c / tot : 0, col = color(f);
+      if (!col) return;
+      const r = el("svg:rect", { x: lab + j * cell + 0.5, y: lab + i * cell + 0.5, width: cell - 1, height: cell - 1, rx: 1, fill: col });
+      r.addEventListener("pointermove", e => { r.setAttribute("stroke", "var(--ink)"); showTip(e, `true ${labels[i]} → predicted ${labels[j]}`, [{ value: `${c} of ${tot}`, label: pct(f) + " of true " + labels[i] }]); });
+      r.addEventListener("pointerleave", () => { r.removeAttribute("stroke"); hideTip(); });
+      svg.append(r);
+    });
+  });
+  svg.append(el("svg:text", { x: lab, y: H, style: "font-size:10px" }, "rows: true key · columns: predicted key · shade: share of the row"));
+  host.append(svg);
+}
+
+// sortable table ---------------------------------------------------------------
+function table(host, { columns, rows, sort, desc = false, onRow }) {
+  let key = sort, dir = desc ? -1 : 1;
+  const wrap = el("div", { class: "tablewrap" }), t = el("table"), thead = el("thead"), tbody = el("tbody");
+  t.append(thead, tbody); wrap.append(t); host.append(wrap);
+  function draw() {
+    thead.replaceChildren(); tbody.replaceChildren();
+    const tr = el("tr");
+    for (const c of columns) {
+      const th = el("th", { class: c.num ? "num" : "" }, c.label);
+      if (c.key === key) th.append(el("span", { class: "arrow" }, dir > 0 ? " ▲" : " ▼"));
+      if (c.sortable !== false) th.addEventListener("click", () => { dir = key === c.key ? -dir : (c.num ? -1 : 1); key = c.key; draw(); });
+      tr.append(th);
+    }
+    thead.append(tr);
+    const val = (r, k) => { const v = typeof k === "function" ? k(r) : r[k]; return v === null || v === undefined ? -Infinity : v; };
+    const sorted = key ? [...rows].sort((a, b) => { const x = val(a, columns.find(c => c.key === key).get || key), y = val(b, columns.find(c => c.key === key).get || key); return (x > y ? 1 : x < y ? -1 : 0) * dir; }) : rows;
+    for (const r of sorted) {
+      const row = el("tr");
+      for (const c of columns) {
+        const v = c.get ? c.get(r) : r[c.key];
+        const td = el("td", { class: (c.num ? "num " : "") + (c.wrap ? "wrap" : "") });
+        if (c.render) td.append(c.render(r)); else td.textContent = c.fmt ? c.fmt(v) : (v ?? "–");
+        row.append(td);
+      }
+      if (onRow) onRow(row, r);
+      tbody.append(row);
+    }
+  }
+  draw();
+  return { redraw(newRows) { rows = newRows; draw(); } };
+}
+function card(parent, title, note) {
+  const c = el("div", { class: "card" }); c.append(el("h3", {}, title)); if (note) c.append(el("p", { class: "note" }, note));
+  parent.append(c); return c;
+}
+
+const D = JSON.parse(document.getElementById("data").textContent);
+const info = D.info, H = D.history, K = info.top_k || 5;
+document.title = `${info.name} · run`;
+$("#title").textContent = info.name;
+$("#runid").textContent = info.run_id;
+$("#status").append(statusPill(info.status));
+const st = info.settings || {};
+const meta = [["model", st.model], ["subset", st.subset], ["classes", st.class_set], ["split", st.split_scheme],
+  ["normalization", st.normalization], ["seed", st.seed], ["device", info.device],
+  ["commit", (info.git_commit || "–").slice(0, 7) + (info.git_dirty ? " (uncommitted changes)" : "")],
+  ["started", (info.started || "").replace("T", " ")], ["duration", info.duration_s ? (info.duration_s / 60).toFixed(1) + " min" : "–"],
+  ["epochs", info.epochs_run], ["best epoch", info.best_epoch ?? "–"]];
+const tr = info.training || {};
+if (info.training) {
+  const bad = tr.epochs_without_improvement || {};
+  meta.push(["parameters", tr.parameters ? (tr.parameters / 1e6).toFixed(1) + "M" : "–"], ["batch size", tr.batch_size],
+    ["train clips", int(tr.train_clips)], ["val clips", int(tr.val_clips)], ["classes", tr.classes],
+    ["best by", tr.best_metric],
+    ["epochs without improvement", (tr.stop_on || []).map(m => `${m} ${bad[m] ?? 0}`).join(", ") + ` (stops at ${tr.patience}, max ${tr.max_epochs} epochs)`],
+    ["stopped by", tr.stopped || (info.status === "running" ? "still training" : "–")]);
+}
+for (const [k, v] of meta) { const s = el("span"); s.append(document.createTextNode(k + " "), el("b", {}, v ?? "–")); $("#meta").append(s); }
+if (info.status === "running") $("#live").textContent = "Run in progress: reload the page to see new epochs.";
+if (info.error) $("#live").textContent = "Error: " + info.error;
+
+// learning curves
+const cols = H.length ? Object.keys(H[0]) : [];
+const pts = c => H.filter(r => r[c] !== null && r[c] !== "" && !Number.isNaN(+r[c])).map(r => [+r.epoch, +r[c]]);
+const pal = ["var(--s1)", "var(--s2)", "var(--s3)"];
+const pick = re => cols.filter(c => c !== "epoch" && re.test(c));
+const lossCols = pick(/loss/), accCols = pick(/top\d|acc|f1/).slice(0, 3), lrCols = pick(/^lr$|learning_rate/);
+lineChart(card($("#curves"), "Loss", `Cross-entropy per epoch (x axis). The vertical line marks the best epoch (${tr.best_metric ? "best " + tr.best_metric : "lowest val loss"}).`),
+  { series: lossCols.slice(0, 3).map((c, i) => ({ name: c, color: pal[i], points: pts(c) })), marker: info.best_epoch, markerLabel: "best" });
+lineChart(card($("#curves"), "Accuracy", "Top-1 / top-k accuracy per epoch (x axis)."),
+  { series: accCols.map((c, i) => ({ name: c, color: pal[i], points: pts(c) })), yFormat: pct, marker: info.best_epoch, markerLabel: "best" });
+if (lrCols.length) lineChart(card($("#curves"), "Learning rate", "Per epoch (x axis)."), { series: [{ name: lrCols[0], color: pal[0], points: pts(lrCols[0]) }], yFormat: v => v.toExponential(1) });
+
+// evaluation sets
+const evNames = Object.keys(D.evals);
+if (!evNames.length) { $("#evals").append(el("div", { class: "card empty" }, "No evaluation yet: results appear here when training finishes (val), and after the final test.")); }
+else {
+  const sel = $("#evalsel");
+  for (const n of evNames) sel.append(el("option", { value: n }, `${n}  (${D.evals[n].split}, ${D.evals[n].overall.n} clips)`));
+  sel.parentElement.hidden = false;
+  sel.addEventListener("change", () => drawEval(sel.value));
+  drawEval(evNames[0]);
+}
+function drawEval(name) {
+  const E = D.evals[name], o = E.overall, k = E.top_k, root = $("#evals");
+  root.replaceChildren();
+  const tiles = el("div", { class: "tiles" }); root.append(tiles);
+  const weak = E.groups.contrast.weak;
+  const tileData = [["Top-1 accuracy", pct(o.top1), `${int(o.n)} clips`, true], [`Top-${k} accuracy`, pct(o[`top${k}`]), "true key among the k best"],
+    ["Macro F1", pct(o.f1_macro), "mean over keys"], ["Weak clips top-1", pct(weak.top1), `${int(weak.n)} clips < ${E.weak_contrast_db} dB contrast`],
+    ["Loss", num(o.loss), "cross-entropy"], ["Calibration error", pct(o.ece), "ECE: |confidence − accuracy|"]];
+  for (const [label, value, detail, hero] of tileData) {
+    const t = el("div", { class: "tile" + (hero ? " hero" : "") }); t.append(el("div", { class: "label" }, label), el("div", { class: "value" }, value), el("div", { class: "detail" }, detail)); tiles.append(t);
+  }
+  const g = el("div", { class: "grid g2" }); root.append(g);
+  // overall measures
+  const all = card(g, "All measures", "Macro = mean over keys present in this set; weighted = by key support.");
+  const rows = [["Clips", int(o.n)], ["Loss (cross-entropy)", num(o.loss)], ["Top-1 accuracy", pct(o.top1)], [`Top-${k} accuracy`, pct(o[`top${k}`])],
+    ["Precision (macro)", pct(o.precision_macro)], ["Recall (macro)", pct(o.recall_macro)], ["F1 (macro)", pct(o.f1_macro)],
+    ["Precision (weighted)", pct(o.precision_weighted)], ["Recall (weighted)", pct(o.recall_weighted)], ["F1 (weighted)", pct(o.f1_weighted)],
+    ["Balanced accuracy", pct(o.balanced_accuracy)], ["Expected calibration error", pct(o.ece)]];
+  table(all, { columns: [{ key: 0, label: "Measure", sortable: false }, { key: 1, label: "Value", num: true, sortable: false }], rows });
+  // per group
+  const groupsCard = card(g, "By environment and contrast", `Top-1 and top-${k} per environment; weak = peak < ${E.weak_contrast_db} dB above the clip's median energy.`);
+  const envs = E.groups.environment, envNames = Object.keys(envs);
+  groupedBars(groupsCard, { categories: envNames, series: [
+    { name: "top-1", color: "var(--s1)", values: envNames.map(e => envs[e].top1 ?? null), notes: envNames.map(e => `${envs[e].n} clips`) },
+    { name: `top-${k}`, color: "var(--s2)", values: envNames.map(e => envs[e][`top${k}`] ?? null), notes: envNames.map(e => `${envs[e].n} clips`) }] });
+  const grows = [...envNames.map(e => ({ group: e, ...envs[e] })), ...Object.entries(E.groups.contrast).map(([c, v]) => ({ group: c + " clips", ...v }))];
+  table(groupsCard, { columns: [{ key: "group", label: "Group" }, { key: "n", label: "Clips", num: true, fmt: int },
+    { key: "top1", label: "Top-1", num: true, fmt: pct }, { key: `top${k}`, label: `Top-${k}`, num: true, fmt: pct },
+    { key: "f1_macro", label: "F1 macro", num: true, fmt: pct }, { key: "loss", label: "Loss", num: true, fmt: num }, { key: "ece", label: "ECE", num: true, fmt: pct }], rows: grows });
+  // per key
+  const keyCard = card(g, "Per key", "Click a column to sort. Worst keys first by default.");
+  const kw = el("div", { class: "scroll" }); keyCard.append(kw);
+  table(kw, { columns: [{ key: "key", label: "Key" }, { key: "support", label: "Clips", num: true, fmt: int },
+    { key: "precision", label: "Precision", num: true, fmt: pct }, { key: "recall", label: "Recall (acc.)", num: true, fmt: pct },
+    { key: "f1", label: "F1", num: true, fmt: pct }, { key: `top${k}`, label: `Top-${k}`, num: true, fmt: pct }],
+    rows: E.per_class.filter(r => r.support > 0), sort: "f1" });
+  // confusions
+  const confCard = card(g, "Most frequent confusions", "True key predicted as another key; share = fraction of that key's clips.");
+  const cw = el("div", { class: "scroll" }); confCard.append(cw);
+  table(cw, { columns: [{ key: "true", label: "True" }, { key: "pred", label: "Predicted" }, { key: "count", label: "Clips", num: true, fmt: int },
+    { key: "share_of_true", label: "Share", num: true, fmt: pct }], rows: E.top_confusions, sort: "count", desc: true });
+  const cm = el("div", { class: "card" }); cm.append(el("h3", {}, "Confusion matrix"), el("p", { class: "note" }, "Hover a cell for counts."));
+  const sec = el("section"); sec.append(cm); root.append(sec);
+  heatmap(cm, { labels: E.labels, matrix: E.confusion_matrix });
+}
+
+// files + config
+for (const f of D.files) { const a = el("a", { href: f }, f); $("#files").append(a, document.createTextNode("  ")); }
+$("#config").textContent = D.config_text;
+</script></body></html>

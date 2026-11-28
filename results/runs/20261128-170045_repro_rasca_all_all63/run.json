@@ -1,0 +1,50 @@
+{
+ "run_id": "20261128-170045_repro_rasca_all_all63",
+ "name": "repro_rasca_all_all63",
+ "status": "failed",
+ "started": "2026-11-28T17:00:46",
+ "finished": "2026-11-28T17:52:05",
+ "duration_s": 3079.1,
+ "epochs_run": 26,
+ "best_epoch": 24,
+ "best_val_loss": 5.815143585205078,
+ "settings": {
+  "model": "coatnet",
+  "subset": "rasca_all",
+  "class_set": "all63",
+  "split_scheme": "repo",
+  "normalization": "authors_waveform",
+  "seed": 42
+ },
+ "git_commit": "e9edf026211ed2ebd942ec9964cd7949c0ceaa36",
+ "git_dirty": false,
+ "device": "Tesla T4",
+ "evals": {},
+ "error": "TypeError: RNG state must be a torch.ByteTensor",
+ "training": {
+  "parameters": 76437151,
+  "batch_size": 128,
+  "train_clips": 2358,
+  "val_clips": 456,
+  "classes": 63,
+  "best_metric": "val_top1",
+  "stop_on": [
+   "val_loss",
+   "val_top1"
+  ],
+  "patience": 51,
+  "max_epochs": 1500,
+  "epochs_without_improvement": {
+   "val_top1": 2,
+   "val_loss": 1
+  },
+  "stopped": null
+ },
+ "resumed": [
+  {
+   "at": "2026-11-28T17:51:38",
+   "commit": "e9edf026211ed2ebd942ec9964cd7949c0ceaa36",
+   "dirty": false
+  }
+ ]
+}
