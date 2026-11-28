@@ -22,6 +22,7 @@ Acoustic side-channel attack (ASCA) research project: recognize keystrokes from 
 
 ## Rules
 - Never commit data, audio or checkpoints (`data/`, `*.pt`, `checkpoints/` are git-ignored). Run results are committed without checkpoints: Colab runs are copied to `results/runs/` (decided Oct 2026); local runs go to `results/local/` (git-ignored).
+- **Fresh start (Nov 28 2026):** every earlier run (the October CNN and CoAtNet runs, smoke runs, demos) was deleted from `results/` (and from Drive's `RUN_ROOT`, which the Colab sync publishes in full); `results/runs/` starts with an empty dashboard. Their numbers below are notes only.
 - All hyperparameters live in `configs/`, not in code.
 - Build and verify one stage at a time on a small sample before moving on.
 - One variable per experiment; log config and metrics for every run.
