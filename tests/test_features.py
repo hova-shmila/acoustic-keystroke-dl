@@ -161,6 +161,22 @@ def test_subsets_and_splits():
         select_rows(m, {"dataset": "r_asca", "environments": ["custom_mac"]}, "all63", "train")
 
 
+def test_no_test_clip_in_train_or_val():
+    """Training only ever reads train and val (scripts/train.py); none of those rows may be a test clip,
+    for any subset, class set or split scheme, and no file may be in two splits."""
+    m = _manifest_or_skip()
+    by_row = m.set_index("row")
+    for scheme, col in (("repo", "split"), ("time_ordered", "split_time_ordered")):
+        test_paths = set(m.loc[m[col] == "test", "path"])
+        for name, spec in DATA["subsets"].items():
+            for class_set in ("alnum36", "all63"):
+                for split in ("train", "val"):
+                    rows = select_rows(m, spec, class_set, split, split_scheme=scheme)
+                    assert (by_row.loc[rows, col] == split).all(), (scheme, name, class_set, split)
+                    assert not set(by_row.loc[rows, "path"]) & test_paths, (scheme, name, class_set, split)
+    assert not m.duplicated("path").any()
+
+
 def test_combined_subsets():
     m = _manifest_or_skip()
     subsets = DATA["subsets"]
