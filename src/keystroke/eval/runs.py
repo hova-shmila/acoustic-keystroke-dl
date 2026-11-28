@@ -247,6 +247,13 @@ class Run:
         self._update_best()
         self._save()
 
+    def set_training(self, save: bool = True, **values) -> None:
+        """Facts about the training (parameters, batch size, clip counts, early-stopping state, ...) for the dashboards.
+        save=False leaves writing to the next log call (one write per epoch)."""
+        self.info.setdefault("training", {}).update(values)
+        if save:
+            self._save()
+
     def log_eval(self, name: str, subset: str, split: str, labels: list[str],
                  y_true: np.ndarray, probs: np.ndarray, meta: pd.DataFrame) -> dict:
         """Evaluate one set. `meta` is aligned with y_true and has sample_id, environment, contrast_db."""

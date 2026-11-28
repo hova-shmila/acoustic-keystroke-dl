@@ -240,7 +240,7 @@ Change one thing per experiment, so the effect of each option can be measured.
 * **Config:** `configs/train.yaml` (run name/seed, training subset + class set + split scheme, model, optimizer settings from Step 2, evaluation sets). One variable per experiment: copy the file or edit one value, nothing else.
 * **Every run** (`eval/runs.py`, used as `with Run.start(train_cfg, data_cfg, features_cfg) as run:`) gets `<run.root>/<YYYYmmdd-HHMMSS>_<name>/` with (`run.root`: `results/local` locally, Drive on Colab; copied to `results/runs/` in git):
   * `config.yaml`: train + data + features + labels configs, git commit (and whether there were uncommitted changes), Python/torch versions, device;
-  * `run.json`: status (running / completed / failed / stopped, with the error), timing, best epoch, headline metrics;
+  * `run.json`: status (running / completed / failed / stopped, with the error), timing, best epoch, headline metrics, and `training` (parameters, batch size, train/val clips, classes, best metric, epochs without improvement per stop metric, what stopped the run), shown at the top of the run's dashboard;
   * `history.csv`: one row per epoch (`run.log_epoch(epoch=..., train_loss=..., val_loss=..., ...)`);
   * per evaluation set (`run.log_eval(...)`): `eval_<name>.json` (all measures), `confusion_<name>.csv`, `predictions_<name>.csv` (per clip: sample_id, environment, contrast, true key, top-k keys + probabilities; the input for the LLM corrector later);
   * `dashboard.html`: this run.

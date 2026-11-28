@@ -309,6 +309,15 @@ const meta = [["model", st.model], ["subset", st.subset], ["classes", st.class_s
   ["commit", (info.git_commit || "–").slice(0, 7) + (info.git_dirty ? " (uncommitted changes)" : "")],
   ["started", (info.started || "").replace("T", " ")], ["duration", info.duration_s ? (info.duration_s / 60).toFixed(1) + " min" : "–"],
   ["epochs", info.epochs_run], ["best epoch", info.best_epoch ?? "–"]];
+const tr = info.training || {};
+if (info.training) {
+  const bad = tr.epochs_without_improvement || {};
+  meta.push(["parameters", tr.parameters ? (tr.parameters / 1e6).toFixed(1) + "M" : "–"], ["batch size", tr.batch_size],
+    ["train clips", int(tr.train_clips)], ["val clips", int(tr.val_clips)], ["classes", tr.classes],
+    ["best by", tr.best_metric],
+    ["epochs without improvement", (tr.stop_on || []).map(m => `${m} ${bad[m] ?? 0}`).join(", ") + ` (stops at ${tr.patience}, max ${tr.max_epochs} epochs)`],
+    ["stopped by", tr.stopped || (info.status === "running" ? "still training" : "–")]);
+}
 for (const [k, v] of meta) { const s = el("span"); s.append(document.createTextNode(k + " "), el("b", {}, v ?? "–")); $("#meta").append(s); }
 if (info.status === "running") $("#live").textContent = "Run in progress: reload the page to see new epochs.";
 if (info.error) $("#live").textContent = "Error: " + info.error;
@@ -319,7 +328,7 @@ const pts = c => H.filter(r => r[c] !== null && r[c] !== "" && !Number.isNaN(+r[
 const pal = ["var(--s1)", "var(--s2)", "var(--s3)"];
 const pick = re => cols.filter(c => c !== "epoch" && re.test(c));
 const lossCols = pick(/loss/), accCols = pick(/top\d|acc|f1/).slice(0, 3), lrCols = pick(/^lr$|learning_rate/);
-lineChart(card($("#curves"), "Loss", "Cross-entropy per epoch (x axis). The vertical line marks the best epoch (lowest val loss)."),
+lineChart(card($("#curves"), "Loss", `Cross-entropy per epoch (x axis). The vertical line marks the best epoch (${tr.best_metric ? "best " + tr.best_metric : "lowest val loss"}).`),
   { series: lossCols.slice(0, 3).map((c, i) => ({ name: c, color: pal[i], points: pts(c) })), marker: info.best_epoch, markerLabel: "best" });
 lineChart(card($("#curves"), "Accuracy", "Top-1 / top-k accuracy per epoch (x axis)."),
   { series: accCols.map((c, i) => ({ name: c, color: pal[i], points: pts(c) })), yFormat: pct, marker: info.best_epoch, markerLabel: "best" });

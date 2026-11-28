@@ -131,6 +131,9 @@ def train(run: Run) -> None:
 
     print(f"{cfg['model']['name']}: {count_parameters(model):,} parameters | device {device} | "
           f"train {len(train_ds)} clips, val {len(val_ds)} clips, {len(labels)} classes, batch size {batch_size}")
+    run.set_training(parameters=count_parameters(model), batch_size=batch_size, train_clips=len(train_ds),
+                     val_clips=len(val_ds), classes=len(labels), best_metric=tr["best_metric"],
+                     stop_on=list(tr["stop_on"]), patience=tr["early_stopping_patience"], max_epochs=tr["max_epochs"])
 
     best_state = None  # weights of a new best epoch, written to best.pt at the next checkpoint
 
@@ -161,6 +164,8 @@ def train(run: Run) -> None:
         if stopper.is_best:
             best_state = {"epoch": epoch, "model": {name: w.detach().to("cpu", copy=True) for name, w in model.state_dict().items()}}
         done = stopper.done or epoch == tr["max_epochs"]
+        run.set_training(save=False, epochs_without_improvement=dict(stopper.bad),
+                         stopped="early stopping" if stopper.done else "max epochs" if done else None)
         run.log_epoch(**row)
         print(f"epoch {epoch:4d}  train loss {fit['loss']:.4f} top1 {fit['top1']:.3f}  "
               f"val loss {val['loss']:.4f} top1 {val['top1']:.3f} {k} {val[k]:.3f}  "
