@@ -19,6 +19,11 @@ splits: [train, val, test]
 # Where build_manifest.py and preprocess.py write their outputs (git-ignored).
 processed_dir: data/processed
 
+# Local copy of each finished run's weights, outside the repo: <weights_root>/<run_id>/best.pt.
+# Colab keeps checkpoints on Drive while training (needed to resume); scripts/fetch_weights.py copies
+# best.pt here afterwards, and scripts/test.py reads it from here. Not a model setting.
+weights_root: D:/acoustic-keystroke/checkpoints
+
 # Fixed-length waveform window cut by preprocess.py.
 preprocess:
   sample_rate: 22000        # all clips are 22 kHz mono except noiseless (44.1 kHz), which is resampled to this

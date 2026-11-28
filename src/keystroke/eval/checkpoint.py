@@ -20,7 +20,8 @@ from keystroke.models import build_model
 from keystroke.models.training import load_checkpoint, predict
 
 # Settings that do not change which model is tested: seeds of one final model may each be tested.
-NOT_MODEL_SETTINGS = ("train.run.", "train.evaluate.", "train.train.num_workers", "train.train.checkpoint_every")
+NOT_MODEL_SETTINGS = ("train.run.", "train.evaluate.", "train.train.num_workers", "train.train.checkpoint_every",
+                      "data.weights_root")
 
 
 EVAL_BATCH = 64  # does not change the results
@@ -69,8 +70,21 @@ def check_final_test(run: Run) -> None:
             raise RuntimeError(f"another model was already tested as final for {_task(other)}: {path.parent.name}")
 
 
-def evaluate_best(run: Run, split: str, device: torch.device) -> None:
-    """Load checkpoints/best.pt and evaluate every `evaluate.subsets` set on `split`."""
+def find_best(run: Run, weights_root: str | Path | None) -> Path:
+    """best.pt of a run: in its own checkpoints/ (local and Drive runs), else <weights_root>/<run_id>/
+    (runs copied into the repo without checkpoints; scripts/fetch_weights.py puts them there)."""
+    candidates = [run.dir / "checkpoints" / "best.pt"]
+    if weights_root:
+        candidates.append(Path(weights_root) / run.dir.name / "best.pt")
+    for path in candidates:
+        if path.exists():
+            return path
+    raise FileNotFoundError(f"no best.pt for {run.dir.name}; looked in: " + ", ".join(map(str, candidates))
+                            + ". Copy it from Drive with scripts/fetch_weights.py")
+
+
+def evaluate_best(run: Run, split: str, device: torch.device, best_path: Path | None = None) -> None:
+    """Load best.pt (default: the run's checkpoints/best.pt) and evaluate every `evaluate.subsets` set on `split`."""
     cfg, data_cfg, feat_cfg = run.config["train"], run.config["data"], run.config["features"]
     tr, dc, ev = cfg["train"], cfg["data"], cfg["evaluate"]
     processed = Path(data_cfg["processed_dir"])
@@ -78,7 +92,7 @@ def evaluate_best(run: Run, split: str, device: torch.device) -> None:
     labels = load_labels(dc["class_set"])
     normalizer = make_normalizer(feat_cfg, dc["subset"], dc["class_set"], dc["split_scheme"], evaluation=True)
     model = build_model(cfg["model"], len(labels)).to(device)
-    best = load_checkpoint(run.dir / "checkpoints" / "best.pt", device)
+    best = load_checkpoint(best_path or run.dir / "checkpoints" / "best.pt", device)
     model.load_state_dict(best["model"])
     by_row = manifest.set_index("row")
     for subset in ev["subsets"]:
