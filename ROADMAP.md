@@ -1,45 +1,43 @@
 # Roadmap: Reproduce, then Extend
 
-There is one key classifier, **CoAtNet**, used for all datasets. First we reproduce what the two papers did, then we extend their work where they stopped. Details for each step (settings, decisions, status) are in `CLAUDE.md`.
+One key classifier, **CoAtNet-3**, for every dataset and experiment (no CNN, MOAT, Swin or ViT runs). First we reproduce what the two papers did, then we extend their work where they stopped. Details for each step (settings, decisions, status) are in `CLAUDE.md`.
 
-* **[A] EchoCrypt** (Ayati et al., 2025): Harrison data (Phone/Zoom), Gaussian noise, LLM correction (few-shot prompting, QLoRA Llama-3.2-3B), text metrics.
-* **[B] R-ASCA** (Przybytniowska et al., IJCNN 2026): R-ASCA data (4 environments) plus three public clean datasets (Practical = Harrison, MKA, Noiseless), CoAtNet / MOAT / Swin, LLM correction with Gemini.
+* **[A] EchoCrypt** (Ayati et al., 2025): Harrison data (Phone/Zoom), synthetic Gaussian noise, LLM correction (few-shot prompting, QLoRA Llama-3.2-3B), text metrics. Their classifier is a ViT; we use CoAtNet-3.
+* **[B] R-ASCA** (Przybytniowska et al., IJCNN 2026): R-ASCA data (4 environments) plus three public clean datasets (Practical = Harrison, MKA, Noiseless), CoAtNet-3, LLM correction with Gemini.
+
+No sentence audio is generated and there is no sentence-level model: the LLM corrects text built from per-keystroke predictions.
+
+**Rule:** training and experiments are judged on val; the test split is used once per final model (`scripts/test.py --final`).
 
 ---
 
 ## Part 1: Reproduce the papers
 
-### Step 1: CNN baseline (a check, not a result)
-* A small CNN on `rasca_all × alnum36`.
-* Its only job is to prove that training, evaluation, run folders and dashboards work before we spend GPU time. Run it locally on a small sample, then once on Colab.
+### Step 1: CoAtNet-3 on Paper B's data (code built Nov 25 2026, not trained yet)
+* As in the authors' **code** (where it disagrees with their paper, the code wins): their `bigger` CoAtNet-3 (76.4M parameters) with their attention layout, Adam (L2 0.05), CosineAnnealingLR (T_max 20), lr 1e-4, their spectrograms (whole clip, waveform z-score, log2, 64×64) and augmentation (time stretch, masks), best epoch by val accuracy, patience 51, up to 1500 epochs, seed 42. Config: `configs/train_coatnet3.yaml` + `configs/features_rasca.yaml`.
+* One model per training subset and class set (8 models), several seeds each, reported as mean ± std. Targets: their CoAtNet-3 test top-1 from `notebooks/evaluation.ipynb`:
 
-### Step 2: CoAtNet on Paper B's data
-* The same model as Paper B, built from scratch for 1×64×64 log-mel input (reference: `KeystrokeDetection/src/models/coatnet.py`). Their best model is CoAtNet-3 (76.4M parameters, [2,4,12,2] blocks).
-* Their settings: AdamW, CosineAnnealingWarmRestarts, early stopping on val loss with patience 50, up to 1000 epochs.
-* Reproduce their three result tables, each with both class sets (`alnum36`, `all63`), reporting mean ± std over several seeds:
-
-| Paper B result | Train subset | Test on | Their number (Top-1) |
+| Paper B result | Train subset | alnum36 | all63 |
 |---|---|---|---|
-| Table I: noise-free benchmark | `public` (Practical + MKA + Noiseless) | `public` test, and Practical test alone | CoAtNet-3: 92.21% (36 keys), 90.94% (all keys); 95.23% on Practical alone |
-| Table II: full R-ASCA | `rasca_all` | each R-ASCA environment | 84.72% overall (all keys), but from CoAtNet-4: the paper reports no CoAtNet-3 number for this table |
-| Table III: asymmetric generalization | `rasca_clean` / `rasca_noisy` | clean and the three noisy environments | clean → noisy collapses to ~13% (all keys) |
+| Table I: noise-free benchmark | `public` (Practical + MKA + Noiseless) | 92.21 | 90.94 |
+| Table II: full R-ASCA | `rasca_all` | 74.70 | 84.45 |
+| Table III: trained on clean, tested on noisy | `rasca_clean` | 4.95 | 11.17 |
+| Table III: trained on noisy, tested on clean | `rasca_noisy` | 18.00 | 72.78 |
 
-* `public_rasca_clean` and `public_rasca_all` (public data + R-ASCA) are training groups in their code, but no reported result uses them. We keep them for the pretraining experiment (Extension 5).
+* **First run:** `public` × `all63` (target 90.94%). If it lands far off, fix that before training the other seven.
 
-### Step 3: CoAtNet on Harrison Phone/Zoom (Paper A's data)
-* The same CoAtNet, trained separately on `harrison_phone` and `harrison_zoom`.
-* Test with Gaussian noise at three levels, with the SNRs recalibrated to reach Paper A's ~95 / 85 / 70% character accuracy.
-* Difference from Paper A: they used a ViT, and we use CoAtNet. Harrison et al. 2023 used CoAtNet on this data, so published numbers still exist to compare with.
+### Step 2: CoAtNet-3 on Harrison Phone and Zoom (Paper A's setup)
+* Train CoAtNet-3 separately on `harrison_phone` and `harrison_zoom` (Paper A keeps them apart).
+* Test with synthetic Gaussian noise at three levels per set. Paper A chose its noise levels so the classifier reaches about 95 / 85 / 70% character accuracy. Our spectrograms differ from theirs, so their exact noise amounts don't carry over: we pick our own SNRs that give the same three accuracies (on val), then use those levels for the LLM step.
 
-### Step 4: Generated sentences
-* Sentence audio built from keystroke clips: log-normal typing gaps (median ~200 ms), short fades, and one continuous background noise underneath. Train sentences use train clips only; test sentences use test clips only.
-* Each sentence is saved with its text and the true position of every keystroke.
-* Run CoAtNet on every keystroke and keep its top-k keys and probabilities. Joining the top-1 keys gives raw text with errors.
+### Step 3: LLM correction (Papers A and B)
+* **Input text:** for each sentence of a text corpus, take one clip per character, classify it, and join the predicted keys. No audio is built; the errors are the classifier's own (mostly adjacent and quiet keys).
+* **Few-shot prompting:** a strong LLM gets a few corrupted → correct examples and outputs only the corrected text.
+* **QLoRA fine-tuning of Llama-3.2-3B** on corrupted → correct pairs. These pairs must not come from clips the classifier was trained on (it is near-perfect on them): use val clips or noise levels from Step 2.
+* **Text metrics** as in Paper A: CER, WER, Levenshtein distance, BLEU, ROUGE-1/2/L and METEOR, before and after correction.
 
-### Step 5: LLM correction (Paper A)
-* **Few-shot prompting:** give a strong LLM a few examples of corrupted text paired with the correct text, and have it output only the corrected text.
-* **QLoRA fine-tuning of Llama-3.2-3B:** train it on pairs of CoAtNet's raw output on *train* sentences and the true sentence.
-* Text metrics as in Paper A: CER, WER, Levenshtein distance, BLEU, ROUGE-1/2/L and METEOR, measured before and after correction.
+### Step 4: Final test
+* Each final model is evaluated on test once (`scripts/test.py <run folder> --final`).
 
 ---
 
@@ -50,7 +48,6 @@ There is one key classifier, **CoAtNet**, used for all datasets. First we reprod
 | 1 | **Leakage checks:** a silence-only test, a time-ordered split, leave-one-environment-out | Both papers split clips from the same recording across train and test, so their accuracy may be inflated. We measure by how much. |
 | 2 | **LLM correction under real noise** (R-ASCA environments) | Paper A tested correction only with synthetic Gaussian noise on clean Harrison data. |
 | 3 | **Top-k candidates to the LLM**, not only the top-1 text | The LLM can choose among likely keys, which helps with quiet keys and keys close together. |
-| 4 | **Peak detection on sentence audio**, not only the known keystroke positions | A more honest attack, since an attacker doesn't know where the keystrokes are. |
-| 5 | **Small-data experiments**, one at a time | Noise mixing, mixup, class balancing, pretraining on `public` then fine-tuning on R-ASCA, and a **pretrained audio model** (AudioSet: AST / PANNs / BEATs, or ImageNet CoAtNet from `timm`) vs CoAtNet-3 from scratch (literature check first). |
-| 6 | **Cross-dataset test:** train on R-ASCA, test on Harrison | A different keyboard and microphone. |
-| 7 | **n-gram next-word predictor** | In the project scope, and not in either paper. |
+| 4 | **Small-data experiments**, one at a time | Mixup, class balancing, Gaussian noise in training, pretraining on `public` then fine-tuning on R-ASCA, ImageNet-pretrained CoAtNet weights vs from scratch. |
+| 5 | **Cross-dataset test:** train on R-ASCA, test on Harrison | A different keyboard and microphone. |
+| 6 | **n-gram next-word predictor** | In the project scope, and not in either paper. |
