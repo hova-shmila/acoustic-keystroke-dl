@@ -1,6 +1,8 @@
 # acoustic-keystroke-dl
 Acoustic side-channel attack (ASCA) system that recognizes keystrokes from keyboard sound
 
+Current goal: reproduce the CoAtNet results of Przybytniowska, Żychowski and Mańdziuk, IJCNN 2026 (Paper B) with our own code (`CLAUDE.md`). Parts of the code follow the authors' MIT-licensed code; see `THIRD_PARTY_NOTICES.md`.
+
 ## Setup
 
 Requires **Python 3.12**. Run from the project root.

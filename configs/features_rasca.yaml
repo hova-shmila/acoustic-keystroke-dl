@@ -1,5 +1,5 @@
 # The R-ASCA authors' feature pipeline (features/authors.py), matching their code
-# (KeystrokeDetection/src/utils/loading.py), for the reproduction. Our own pipeline is features.yaml.
+# (KeystrokeDetection/src/utils/loading.py), for the reproduction. Our own pipeline (features.yaml) is in draft/.
 
 frontend: authors
 

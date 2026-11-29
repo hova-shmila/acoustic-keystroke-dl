@@ -7,7 +7,6 @@ read by scripts/test.py alone, for the final model (`check_final_test`).
 import json
 from pathlib import Path
 
-import numpy as np
 import torch
 import yaml
 from torch.utils.data import DataLoader
@@ -88,7 +87,7 @@ def evaluate_best(run: Run, split: str, device: torch.device, best_path: Path | 
     cfg, data_cfg, feat_cfg = run.config["train"], run.config["data"], run.config["features"]
     tr, dc, ev = cfg["train"], cfg["data"], cfg["evaluate"]
     processed = Path(data_cfg["processed_dir"])
-    manifest, waves = load_manifest(processed), np.load(processed / "waveforms.npy")
+    manifest = load_manifest(processed)
     labels = load_labels(dc["class_set"])
     normalizer = make_normalizer(feat_cfg, dc["subset"], dc["class_set"], dc["split_scheme"], evaluation=True)
     model = build_model(cfg["model"], len(labels)).to(device)
@@ -96,7 +95,7 @@ def evaluate_best(run: Run, split: str, device: torch.device, best_path: Path | 
     model.load_state_dict(best["model"])
     by_row = manifest.set_index("row")
     for subset in ev["subsets"]:
-        ds = build_dataset(manifest=manifest, waves=waves, subsets_cfg=data_cfg["subsets"], features_cfg=feat_cfg,
+        ds = build_dataset(manifest=manifest, subsets_cfg=data_cfg["subsets"], features_cfg=feat_cfg,
                            subset=subset, class_set=dc["class_set"], split=split, normalizer=normalizer,
                            split_scheme=dc["split_scheme"])
         loader = make_loader(ds, EVAL_BATCH, tr["num_workers"], device)

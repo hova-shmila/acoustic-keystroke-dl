@@ -48,10 +48,10 @@ def test_top_k_and_evaluate_breakdowns():
 
 
 def _cfgs(root):
-    train = yaml.safe_load(Path("configs/train.yaml").read_text())
+    train = yaml.safe_load(Path("configs/train_coatnet3.yaml").read_text())
     train["run"]["root"] = str(root)
     data = yaml.safe_load(Path("configs/data.yaml").read_text())
-    feats = yaml.safe_load(Path("configs/features.yaml").read_text())
+    feats = yaml.safe_load(Path("configs/features_rasca.yaml").read_text())
     return train, data, feats
 
 
@@ -60,8 +60,8 @@ def test_run_folder_and_history(tmp_path):
     meta = pd.DataFrame({"sample_id": ["s0", "s1", "s2", "s3"], "environment": ["clean", "clean", "outdoor", "outdoor"],
                          "contrast_db": [20.0, 25.0, 5.0, 30.0]})
     with Run.start(train, data, feats) as run:
-        for e, vl in enumerate([2.0, 1.0, 1.5], start=1):
-            run.log_epoch(epoch=e, train_loss=vl, val_loss=vl, val_top1=0.5, lr=1e-3)
+        for e, (vl, acc) in enumerate([(2.0, 0.4), (1.0, 0.6), (1.5, 0.5)], start=1):  # best epoch 2 by loss and by top-1
+            run.log_epoch(epoch=e, train_loss=vl, val_loss=vl, val_top1=acc, lr=1e-3)
         run.log_eval("test", "rasca_all", "test", LABELS, np.array([0, 1, 2, 2]), one_hot(np.array([0, 1, 2, 0])), meta)
     d = run.dir
     for f in ["config.yaml", "run.json", "history.csv", "eval_test.json", "confusion_test.csv",
@@ -81,7 +81,7 @@ def test_run_folder_and_history(tmp_path):
             raise RuntimeError("boom")
     runs = load_runs(tmp_path)
     assert [r["status"] for r in runs] == ["completed", "failed"]
-    assert runs[1]["changed"] == ["train.model.name: small_cnn -> other"]
+    assert runs[1]["changed"] == ["train.model.name: coatnet -> other"]
     assert "boom" in runs[1]["error"]
     hist = pd.read_csv(tmp_path / "history.csv")
     assert len(hist) == 2 and "test.top1" in hist.columns
@@ -110,7 +110,7 @@ def test_find_resumable(tmp_path):
     changed = {**train, "model": {**train["model"], "name": "other"}}
     assert find_resumable(tmp_path, changed, feats) is None
     other_feats = {**feats, "normalization": {**feats["normalization"], "mode": "other"}}
-    assert find_resumable(tmp_path, train, other_feats) is None  # features.yaml is part of the match
+    assert find_resumable(tmp_path, train, other_feats) is None  # the features config is part of the match
 
 
 def test_export_results_skips_checkpoints(tmp_path):
@@ -129,7 +129,7 @@ def test_export_results_skips_checkpoints(tmp_path):
 
 
 def test_test_split_is_for_the_final_model_only(tmp_path):
-    for cfg in ("train.yaml", "train_coatnet3.yaml"):
+    for cfg in ("train_coatnet3.yaml", "train_coatnet4.yaml"):
         check_training_split(yaml.safe_load(Path("configs", cfg).read_text())["evaluate"]["split"])
     with pytest.raises(ValueError):
         check_training_split("test")

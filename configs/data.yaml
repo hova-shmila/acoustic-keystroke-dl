@@ -14,7 +14,7 @@ raw_root: data/raw/KeystrokeDetection/R-ASCA
 
 splits: [train, val, test]
 
-# The split scheme (repo | time_ordered) is chosen per run: `data.split_scheme` in configs/train.yaml.
+# The split scheme (repo | time_ordered) is chosen per run: `data.split_scheme` in the train config.
 
 # Where build_manifest.py and preprocess.py write their outputs (git-ignored).
 processed_dir: data/processed

@@ -1,0 +1,60 @@
+# Paper B (R-ASCA) Table II: CoAtNet-4 on the full R-ASCA data (target: test top-1 84.72% overall,
+# 95.27% on Clean). APPROXIMATION: the authors' code has no CoAtNet-4 config. The paper gives only
+# 133.6M parameters, [2,4,12,2] blocks and hidden dims [4,8,16,32] (CoAtNet-3: [4,8,16,16]). Its
+# CoAtNet-3 description is also not what their code builds (that is their "bigger": blocks [6,8,10,2]).
+# Choice (Nov 29 2026): their CoAtNet-3 with only the last stage widened, the one difference between
+# the paper's two descriptions: 1024 -> 1920 channels gives 133.7M parameters. Everything else is
+# identical to train_coatnet3.yaml. Report results as "CoAtNet-4 (approximate)".
+
+features_config: configs/features_rasca.yaml   # the authors' spectrograms and augmentation
+
+run:
+  name: coatnet4_repro
+  root: results/local       # local runs (git-ignored); Colab sets this to Drive
+  seed: 42                  # config.yaml
+
+data:
+  subset: rasca_all         # Table II
+  class_set: all63          # alnum36 | all63
+  split_scheme: repo
+  max_clips: null           # smoke tests only: a random N clips of train and of val
+
+model:
+  name: coatnet
+  params:                   # 133.7M parameters (the paper's CoAtNet-4: 133.6M); see the top of this file
+    blocks: [6, 8, 10, 2]   # as their CoAtNet-3 ("bigger")
+    channels: [64, 192, 384, 512, 1920]   # as their CoAtNet-3 except s4: 1024 -> 1920
+    image_size: 64
+    head_size: 32
+    dropout: 0.3
+    authors_layout: true    # their reshapes, which mix positions and channels
+    kaiming_init: true      # init_linear
+
+train:
+  loss: cross_entropy
+  optimizer: adam           # run script and saved name; the paper says AdamW
+  lr: 1.0e-4
+  weight_decay: 0.05        # with adam: L2 on the gradient
+  no_decay_norm_bias: false # partial_wd: false in config.yaml, and the run script does not set it. The
+                            # "partial_wd" in saved names is printed for every CoAtNet, whatever the setting
+  batch_size: auto          # train_model.py: power of two <= train clips / 10 (128 for rasca_all and public alnum36,
+                            # 32 for rasca_clean), except for the tasks in batch_size_saved
+  batch_size_saved:         # their rule gives 256 here, but the saved run (90.94%) used 128 (decided Nov 26 2026)
+    public/all63: 128
+  scheduler: cosine         # saved name (CosineAnnealingLR); the paper says warm restarts
+  scheduler_t0: 20          # T_max
+  min_lr: 1.0e-7
+  best_metric: val_top1     # best.pt = the epoch with the best val accuracy
+  stop_on: [val_loss, val_top1]   # stop when either has not improved for the patience
+  early_stopping_patience: 51     # theirs stops when the counter is > 50
+  max_epochs: 1500          # config.yaml; the paper says 1000
+  amp: false                # they train in full precision
+  num_workers: 2
+  checkpoint_every: 10      # last.pt is ~1.6 GB
+
+evaluate:
+  split: val                # train or val; test is only for the final model (scripts/test.py)
+  subsets: [public, practical, mka, noiseless, rasca_all, rasca_clean, rasca_noisy]
+  top_k: 5                  # top-k accuracy and the k candidates saved per clip (for the LLM)
+  weak_contrast_db: 10      # clips with a peak < this many dB above their median energy
+  ece_bins: 15
