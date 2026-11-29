@@ -1,6 +1,6 @@
 """Select manifest rows for an experiment: subset (dataset + environments) x class set x split.
 
-Two split schemes (`data.split_scheme` in configs/train.yaml):
+Two split schemes (`data.split_scheme` in the train config):
   repo          the authors' split (random per key), column `split`
   time_ordered  same number of train/val/test clips per recording as `repo`, but the
                 earliest presses (low `index`) go to train, then val, the last to test.

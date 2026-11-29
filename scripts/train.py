@@ -1,8 +1,9 @@
-"""Train Model 1 (keystroke classifier) and evaluate it on the val split.
+"""Train the keystroke classifier (CoAtNet) and evaluate it on the val split.
 
-Reads configs/train.yaml (+ data.yaml, features.yaml), trains with AdamW, a cosine
-warm-restart schedule, early stopping (`train.stop_on`) and (on GPU) mixed precision, then
-loads the best epoch and evaluates every set in `evaluate.subsets` on val. The test split
+Reads a train config (default configs/train_coatnet3.yaml) + data.yaml + the features config it
+names (`features_config`, configs/features_rasca.yaml: the authors' pipeline). Optimizer, scheduler,
+early stopping (`train.stop_on`), best epoch (`train.best_metric`) and mixed precision all come from
+the config. After training it loads the best epoch and evaluates every set in `evaluate.subsets` on val. The test split
 is never read here: it is only for the final model (scripts/test.py). Everything is
 logged to a run folder (eval/runs.py): config, per-epoch history, metrics, dashboards.
 
@@ -12,13 +13,13 @@ every `train.checkpoint_every` epochs and at the end, so after a disconnect best
 from an epoch that resuming drops. The best weights wait in memory in between.
 
 Usage:
-    python scripts/train.py [--config configs/train.yaml] [--set key=value ...]
+    python scripts/train.py [--config configs/train_coatnet3.yaml] [--set key=value ...]
     python scripts/train.py --resume results/local/<run_id>
 
---set changes one value of train.yaml for this run (recorded in the run's config.yaml), e.g.
-    --set data.max_clips=200 train.max_epochs=5 train.num_workers=0 run.name=smoke
-A `features.` prefix changes features.yaml instead, e.g.
-    --set features.augmentation.time_stretch.p=0.8 features.normalization.mode=global
+--set changes one value of the train config for this run (recorded in the run's config.yaml), e.g.
+    --set data.subset=public data.class_set=alnum36 run.name=repro_public_alnum36
+A `features.` prefix changes the features config instead, e.g.
+    --set features.augmentation.time_stretch.p=0
 --resume continues a run from its last.pt with the config saved in that run folder.
 --auto-resume (for Colab): if run.root holds an unfinished run with exactly this train and
 features config (after --set) and a last.pt, continue it; otherwise start a new run. Rerunning
@@ -29,7 +30,6 @@ import argparse
 import time
 from pathlib import Path
 
-import numpy as np
 import torch
 import yaml
 from torch.utils.data import Subset
@@ -47,7 +47,7 @@ from keystroke.models.training import (EarlyStopping, load_checkpoint, make_loss
 
 
 def apply_overrides(train_cfg: dict, features_cfg: dict, overrides: list[str]) -> None:
-    """--set a.b=value changes train.yaml; --set features.a.b=value changes features.yaml.
+    """--set a.b=value changes the train config; --set features.a.b=value changes the features config.
 
     value is parsed as YAML; the key must already exist (catches typos).
     """
@@ -55,9 +55,9 @@ def apply_overrides(train_cfg: dict, features_cfg: dict, overrides: list[str]) -
         key, sep, value = item.partition("=")
         if not sep:
             raise ValueError(f"--set expects key=value, got '{item}'")
-        cfg, name, path = train_cfg, "train.yaml", key
+        cfg, name, path = train_cfg, "the train config", key
         if key.startswith("features."):
-            cfg, name, path = features_cfg, "features.yaml", key.removeprefix("features.")
+            cfg, name, path = features_cfg, "the features config", key.removeprefix("features.")
         *parents, last = path.split(".")
         node = cfg
         for p in parents:
@@ -80,20 +80,19 @@ def train(run: Run) -> None:
 
     processed = Path(data_cfg["processed_dir"])
     manifest = load_manifest(processed)
-    waves = np.load(processed / "waveforms.npy")
     labels = load_labels(dc["class_set"])
     normalizer = make_normalizer(feat_cfg, dc["subset"], dc["class_set"], dc["split_scheme"])
     # No generator: augmentation draws from torch's global RNG, which the DataLoader reseeds
     # in each worker every epoch from `loader_gen`. A fixed generator would be copied into
     # every worker unchanged and repeat the same shifts and masks each epoch.
     augment = make_augment(feat_cfg, seed)
-    common = dict(manifest=manifest, waves=waves, subsets_cfg=data_cfg["subsets"], features_cfg=feat_cfg,
+    common = dict(manifest=manifest, subsets_cfg=data_cfg["subsets"], features_cfg=feat_cfg,
                   class_set=dc["class_set"], normalizer=normalizer, split_scheme=dc["split_scheme"])
     train_ds = build_dataset(subset=dc["subset"], split="train", augment=augment, **common)
     val_ds = build_dataset(subset=dc["subset"], split="val", **common)
     if dc.get("max_clips"):
-        pick = np.random.default_rng(seed)
-        train_ds, val_ds = (Subset(ds, pick.choice(len(ds), min(dc["max_clips"], len(ds)), replace=False).tolist())
+        pick = torch.Generator().manual_seed(seed)
+        train_ds, val_ds = (Subset(ds, torch.randperm(len(ds), generator=pick)[:dc["max_clips"]].tolist())
                             for ds in (train_ds, val_ds))
 
     loader_gen = torch.Generator().manual_seed(seed)
@@ -180,10 +179,10 @@ def train(run: Run) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--config", default="configs/train.yaml")
+    parser.add_argument("--config", default="configs/train_coatnet3.yaml")
     parser.add_argument("--data-config", default="configs/data.yaml")
-    parser.add_argument("--features-config", help="default: `features_config` in the train config, else configs/features.yaml")
-    parser.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE", help="override a train.yaml value")
+    parser.add_argument("--features-config", help="default: `features_config` in the train config")
+    parser.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE", help="override a train config value")
     parser.add_argument("--resume", metavar="RUN_DIR", help="continue this run folder from its last.pt")
     parser.add_argument("--auto-resume", action="store_true",
                         help="continue the newest unfinished run with the same config, else start a new one")
@@ -195,7 +194,7 @@ def main() -> None:
         run = Run.resume(args.resume)
     else:
         train_cfg = yaml.safe_load(Path(args.config).read_text())
-        features_cfg = yaml.safe_load(Path(args.features_config or train_cfg.get("features_config", "configs/features.yaml")).read_text())
+        features_cfg = yaml.safe_load(Path(args.features_config or train_cfg["features_config"]).read_text())
         apply_overrides(train_cfg, features_cfg, args.set)
         check_training_split(train_cfg["evaluate"]["split"])  # before a run folder is created
         found = (find_resumable(train_cfg["run"]["root"], train_cfg, features_cfg)

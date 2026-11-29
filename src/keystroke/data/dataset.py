@@ -1,8 +1,8 @@
-"""PyTorch Dataset: fixed-length waveform -> normalized log-mel spectrogram + class index.
+"""PyTorch Dataset for the Paper B reproduction: whole clip -> the authors' spectrogram + class index.
 
-Spectrograms are computed in __getitem__, so the train split can be time-shifted
-in waveform space before the STFT. Pass `augment` only for the train split.
-`noise` (synthetic Gaussian noise, a test condition) may be used on any split.
+Only the authors' pipeline (`frontend: authors`, configs/features_rasca.yaml, features/authors.py) is
+in src/. Our own pipeline (fixed window, LogMel, our normalization, augmentation and Gaussian noise)
+was moved to draft/ on Nov 29 2026. Pass `augment` only for the train split.
 """
 
 from functools import lru_cache
@@ -16,41 +16,7 @@ from torch.utils.data import Dataset
 
 from keystroke.data.labels import key_to_index
 from keystroke.data.subsets import select_rows
-from keystroke.features.augment import Augment
 from keystroke.features.authors import AuthorsAugment, AuthorsFrontEnd, AuthorsStats
-from keystroke.features.noise import GaussianNoise
-from keystroke.features.normalize import Normalizer
-from keystroke.features.spectrogram import LogMel
-
-
-class KeystrokeDataset(Dataset):
-    """Items are (spec of shape (1, n_mels, n_frames), class index)."""
-
-    def __init__(self, waves: np.ndarray, rows: np.ndarray, labels: np.ndarray,
-                 logmel: LogMel, normalizer: Normalizer, augment: Augment | None = None,
-                 noise: GaussianNoise | None = None):
-        if len(rows) != len(labels):
-            raise ValueError("rows and labels must have the same length")
-        self.waves, self.rows, self.labels = waves, rows, labels
-        self.logmel, self.normalizer, self.augment, self.noise = logmel, normalizer, augment, noise
-
-    def __len__(self) -> int:
-        return len(self.rows)
-
-    def __getitem__(self, i: int) -> tuple[torch.Tensor, int]:
-        wave = torch.from_numpy(np.array(self.waves[self.rows[i]], dtype=np.float32))
-        if self.noise is not None:
-            wave = self.noise(wave, self.rows[i])
-        if self.augment is not None:
-            wave = self.augment.wave(wave)
-        with torch.no_grad():
-            mel = self.logmel.power(wave)
-            if self.augment is not None:
-                mel = self.augment.mel(mel)
-            spec = self.normalizer(self.logmel.to_db(mel))
-        if self.augment is not None:
-            spec = self.augment.spec(spec)
-        return spec.unsqueeze(0), int(self.labels[i])
 
 
 @lru_cache(maxsize=None)
@@ -60,7 +26,7 @@ def _read_clip(path: str) -> tuple[torch.Tensor, int]:
 
 
 class AuthorsDataset(Dataset):
-    """Items as in KeystrokeDataset, through the authors' pipeline on whole clips (features/authors.py)."""
+    """Items are (spec of shape (1, 64, 64), class index), through the authors' pipeline on whole clips."""
 
     def __init__(self, rows: np.ndarray, clips: pd.DataFrame, labels: np.ndarray, frontend: AuthorsFrontEnd,
                  stats: AuthorsStats):
@@ -75,40 +41,42 @@ class AuthorsDataset(Dataset):
         return self.frontend(*_read_clip(self.paths[i]), *self.stats[i]), int(self.labels[i])
 
 
-def make_normalizer(features_cfg: dict, subset: str, class_set: str, split_scheme: str = "repo",
-                    evaluation: bool = False) -> Normalizer | AuthorsStats:
-    """Normalization of a features config, for models trained on `subset`."""
-    if features_cfg.get("frontend") == "authors":
-        return AuthorsStats(features_cfg["authors"], subset, per_folder=evaluation)
-    return Normalizer.from_config(features_cfg, subset, class_set, split_scheme)
+def _check_frontend(features_cfg: dict) -> None:
+    if features_cfg.get("frontend") != "authors":
+        raise ValueError("only the authors' pipeline (frontend: authors, configs/features_rasca.yaml) is in src/; "
+                         "our own pipeline is in draft/")
 
 
-def make_augment(features_cfg: dict, seed: int) -> Augment | AuthorsAugment:
-    if features_cfg.get("frontend") == "authors":
-        return AuthorsAugment(features_cfg["augmentation"], seed)
-    return Augment.from_config(features_cfg["augmentation"])
+def make_normalizer(features_cfg: dict, subset: str, class_set: str = "", split_scheme: str = "repo",
+                    evaluation: bool = False) -> AuthorsStats:
+    """Waveform mean/std of the authors' stats file, for models trained on `subset`.
+
+    Training and the val loss use the training subset's row; evaluation (`evaluation=True`) uses each
+    clip's own folder row, as the authors' test loaders do. class_set and split_scheme are not used.
+    """
+    _check_frontend(features_cfg)
+    return AuthorsStats(features_cfg["authors"], subset, per_folder=evaluation)
 
 
-def build_dataset(manifest: pd.DataFrame, waves: np.ndarray, subsets_cfg: dict, features_cfg: dict,
-                  subset: str, class_set: str, split: str, normalizer: Normalizer | AuthorsStats,
-                  augment: Augment | AuthorsAugment | None = None, noise: GaussianNoise | None = None,
-                  labels_path: str | Path = "configs/labels.yaml",
+def make_augment(features_cfg: dict, seed: int) -> AuthorsAugment:
+    _check_frontend(features_cfg)
+    return AuthorsAugment(features_cfg["augmentation"], seed)
+
+
+def build_dataset(manifest: pd.DataFrame, subsets_cfg: dict, features_cfg: dict,
+                  subset: str, class_set: str, split: str, normalizer: AuthorsStats,
+                  augment: AuthorsAugment | None = None, labels_path: str | Path = "configs/labels.yaml",
                   split_scheme: str = "repo") -> Dataset:
     """Dataset for one split of a named subset (`subsets` in configs/data.yaml).
 
     The normalizer is passed in, not built here, so the stats of the *training*
     subset can be applied to any evaluation subset.
     """
+    _check_frontend(features_cfg)
     if augment is not None and split != "train":
         raise ValueError(f"augmentation is for the train split only, got split '{split}'")
     rows = select_rows(manifest, subsets_cfg[subset], class_set, split, labels_path, split_scheme)
     index = key_to_index(class_set, labels_path)
-    keys = manifest.set_index("row").loc[rows, "key"]
-    labels = keys.map(index).to_numpy()
-    if features_cfg.get("frontend") == "authors":
-        if noise is not None:
-            raise ValueError("Gaussian noise is not implemented for the authors' pipeline")
-        clips = manifest.set_index("row").loc[rows]
-        return AuthorsDataset(rows, clips, labels, AuthorsFrontEnd(features_cfg["authors"], augment), normalizer)
-    logmel = LogMel.from_config(features_cfg["spectrogram"])
-    return KeystrokeDataset(waves, rows, labels, logmel, normalizer, augment, noise)
+    clips = manifest.set_index("row").loc[rows]
+    labels = clips["key"].map(index).to_numpy()
+    return AuthorsDataset(rows, clips, labels, AuthorsFrontEnd(features_cfg["authors"], augment), normalizer)

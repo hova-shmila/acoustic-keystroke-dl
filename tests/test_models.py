@@ -14,13 +14,19 @@ from keystroke.models.training import (EarlyStopping, load_checkpoint, make_loss
 
 TRAIN = {"loss": "cross_entropy", "optimizer": "adamw", "lr": 1e-3, "weight_decay": 0.05,
          "scheduler": "cosine_warm_restarts", "scheduler_t0": 2, "scheduler_t_mult": 1, "min_lr": 1e-7}
-MODEL = {"name": "small_cnn", "params": {"channels": [4, 8], "dropout": 0.3}}
+# A tiny CoAtNet: same code path as the real models, fast on CPU.
+MODEL = {"name": "coatnet", "params": {"blocks": [1, 1, 1, 1], "channels": [8, 8, 16, 32, 32]}}
 
 
-def test_small_cnn_output_shape():
-    model = build_model({"name": "small_cnn"}, n_classes=36)
+def test_tiny_coatnet_output_shape():
+    model = build_model(MODEL, n_classes=36)
     assert model(torch.zeros(2, 1, 64, 64)).shape == (2, 36)
-    assert 100_000 < count_parameters(model) < 5_000_000
+
+
+def test_coatnet4_config_size():
+    cfg = yaml.safe_load(Path("configs/train_coatnet4.yaml").read_text())
+    model = build_model(cfg["model"], n_classes=63)
+    assert abs(count_parameters(model) / 1e6 - 133.6) < 0.5  # the paper's CoAtNet-4
 
 
 def test_coatnet3_config_size_and_shape():
@@ -101,7 +107,7 @@ def test_unknown_model_name():
 def _setup(tmp_path):
     """A tiny model + data whose training uses every random source (shuffle, dropout, augmentation)."""
     seed_everything(0)
-    data = TensorDataset(torch.randn(24, 1, 16, 16), torch.randint(0, 3, (24,)))
+    data = TensorDataset(torch.randn(24, 1, 64, 64), torch.randint(0, 3, (24,)))
     gen = torch.Generator().manual_seed(0)
     loader = DataLoader(data, batch_size=8, shuffle=True, generator=gen)
     model = build_model(MODEL, n_classes=3)
@@ -142,7 +148,7 @@ def test_resume_from_checkpoint_matches_uninterrupted_training(tmp_path):
 def test_run_resume_and_rewind(tmp_path):
     cfg = {"run": {"name": "r", "root": str(tmp_path), "seed": 0},
            "data": {"subset": "s", "class_set": "alnum36", "split_scheme": "repo"},
-           "model": {"name": "small_cnn"}, "evaluate": {}}
+           "model": {"name": "coatnet"}, "evaluate": {}}
     features = {"normalization": {"mode": "per_clip"}}
     run = Run.start(cfg, {}, features)
     for epoch, loss in [(1, 2.0), (2, 1.0), (3, 1.5)]:
