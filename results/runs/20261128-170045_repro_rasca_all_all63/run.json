@@ -3,8 +3,8 @@
  "name": "repro_rasca_all_all63",
  "status": "failed",
  "started": "2026-11-28T17:00:46",
- "finished": "2026-11-28T17:52:05",
- "duration_s": 3079.1,
+ "finished": "2026-11-29T05:27:58",
+ "duration_s": 44832.5,
  "epochs_run": 26,
  "best_epoch": 24,
  "best_val_loss": 5.815143585205078,
@@ -44,6 +44,11 @@
   {
    "at": "2026-11-28T17:51:38",
    "commit": "e9edf026211ed2ebd942ec9964cd7949c0ceaa36",
+   "dirty": false
+  },
+  {
+   "at": "2026-11-29T05:27:28",
+   "commit": "d2c0efd9218fa4dacebf04cb279077d69a92fa9f",
    "dirty": false
   }
  ]
