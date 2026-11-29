@@ -1,10 +1,11 @@
 # Paper B (R-ASCA) Table II: CoAtNet-4 on the full R-ASCA data (target: test top-1 84.72% overall,
-# 95.27% on Clean). APPROXIMATION: the authors' code has no CoAtNet-4 config. The paper gives only
-# 133.6M parameters, [2,4,12,2] blocks and hidden dims [4,8,16,32] (CoAtNet-3: [4,8,16,16]). Its
-# CoAtNet-3 description is also not what their code builds (that is their "bigger": blocks [6,8,10,2]).
-# Choice (Nov 29 2026): their CoAtNet-3 with only the last stage widened, the one difference between
-# the paper's two descriptions: 1024 -> 1920 channels gives 133.7M parameters. Everything else is
-# identical to train_coatnet3.yaml. Report results as "CoAtNet-4 (approximate)".
+# 95.27% on Clean). Exactly the authors' run, found Nov 29 2026 in their notebooks:
+#   model: their "coatnet_bigger2" (notebooks/tested_architectures.ipynb; not in configs/config.yaml):
+#          nums_blocks [3, 5, 7, 9, 3], layer_out_channels [192, 256, 512, 768, 1024], 133,573,596
+#          parameters with 36 classes (the paper's 133.6M; ours builds the same count)
+#   run:   coatnet_bigger2_adam_chained_lr_0.0001_partial_wd_0.05_special_keys_True_custom_... in
+#          notebooks/evaluation.ipynb, test top-1 84.72 overall, 95.27 custom_mac, 87.77 dishwasher
+#   So: the "chained" scheduler, not CosineAnnealingLR. Everything else as train_coatnet3.yaml.
 
 features_config: configs/features_rasca.yaml   # the authors' spectrograms and augmentation
 
@@ -21,9 +22,9 @@ data:
 
 model:
   name: coatnet
-  params:                   # 133.7M parameters (the paper's CoAtNet-4: 133.6M); see the top of this file
-    blocks: [6, 8, 10, 2]   # as their CoAtNet-3 ("bigger")
-    channels: [64, 192, 384, 512, 1920]   # as their CoAtNet-3 except s4: 1024 -> 1920
+  params:                   # their "bigger2": 133.6M parameters, the paper's CoAtNet-4
+    blocks: [5, 7, 9, 3]    # s1-s4 (their list [3, 5, 7, 9, 3] starts with the stem, which ignores it)
+    channels: [192, 256, 512, 768, 1024]
     image_size: 64
     head_size: 32
     dropout: 0.3
@@ -41,9 +42,12 @@ train:
                             # 32 for rasca_clean), except for the tasks in batch_size_saved
   batch_size_saved:         # their rule gives 256 here, but the saved run (90.94%) used 128 (decided Nov 26 2026)
     public/all63: 128
-  scheduler: cosine         # saved name (CosineAnnealingLR); the paper says warm restarts
-  scheduler_t0: 20          # T_max
-  min_lr: 1.0e-7
+  scheduler: chained        # saved name; their train_model.py: ChainedScheduler of
+  scheduler_t0: 20          #   CosineAnnealingWarmRestarts(T_0=20, T_mult=1) (eta_min left at its default, 0)
+  scheduler_t_mult: 1
+  min_lr: 0.0
+  poly_total_iters: 1500    #   and PolynomialLR(total_iters=num_epochs=1500, power=0.7)
+  poly_power: 0.7
   best_metric: val_top1     # best.pt = the epoch with the best val accuracy
   stop_on: [val_loss, val_top1]   # stop when either has not improved for the patience
   early_stopping_patience: 51     # theirs stops when the counter is > 50
