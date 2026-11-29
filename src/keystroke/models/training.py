@@ -140,10 +140,11 @@ def rng_state(loader_generator: torch.Generator) -> dict:
 def set_rng_state(state: dict, loader_generator: torch.Generator) -> None:
     random.setstate(state["python"])
     np.random.set_state(state["numpy"])
-    torch.set_rng_state(state["torch"])
+    # RNG states must be CPU ByteTensors; load_checkpoint(map_location=cuda) moves them to the GPU.
+    torch.set_rng_state(state["torch"].cpu())
     if state["cuda"] is not None and torch.cuda.is_available():
-        torch.cuda.set_rng_state_all(state["cuda"])
-    loader_generator.set_state(state["loader"])
+        torch.cuda.set_rng_state_all([s.cpu() for s in state["cuda"]])
+    loader_generator.set_state(state["loader"].cpu())
 
 
 def save_checkpoint(path: str | Path, state: dict) -> None:
