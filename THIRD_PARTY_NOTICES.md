@@ -15,6 +15,8 @@ matches it:
 * `src/keystroke/models/training.py`: the batch-size rule, optimizer, scheduler and early-stopping settings
   (after their `src/train_model.py` and run script)
 * `configs/train_coatnet3.yaml`, `configs/features_rasca.yaml` (after their `configs/config.yaml`)
+* `configs/train_coatnet4.yaml` (after `coatnet_bigger2` in their `notebooks/tested_architectures.ipynb` and the
+  "chained" scheduler in their `src/train_model.py`)
 
 Their data (`R-ASCA/`) is downloaded at run time by `scripts/fetch_data.py` and is not part of this repository.
 Its public parts come from other datasets with their own terms: Harrison et al. 2023 (`practical/`),

@@ -42,6 +42,15 @@ def make_scheduler(optimizer: torch.optim.Optimizer, cfg: dict):
     """Stepped once per epoch."""
     if cfg["scheduler"] == "cosine":  # no restarts: down for T_max epochs, then back up, and so on
         return torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=cfg["scheduler_t0"], eta_min=cfg["min_lr"])
+    if cfg["scheduler"] == "chained":
+        # The authors' "chained" scheduler (their train_model.py), built from the same torch classes in the same
+        # order so the learning rate follows theirs exactly: warm restarts every scheduler_t0 epochs chained
+        # with a polynomial decay over poly_total_iters epochs. Their warm restarts use eta_min 0 (min_lr: 0.0).
+        warm = torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(
+            optimizer, T_0=cfg["scheduler_t0"], T_mult=cfg["scheduler_t_mult"], eta_min=cfg["min_lr"])
+        poly = torch.optim.lr_scheduler.PolynomialLR(optimizer, total_iters=cfg["poly_total_iters"],
+                                                     power=cfg["poly_power"])
+        return torch.optim.lr_scheduler.ChainedScheduler([warm, poly])
     if cfg["scheduler"] != "cosine_warm_restarts":
         raise ValueError(f"Unknown scheduler '{cfg['scheduler']}'")
     return torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(
