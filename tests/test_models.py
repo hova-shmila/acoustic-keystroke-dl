@@ -25,8 +25,32 @@ def test_tiny_coatnet_output_shape():
 
 def test_coatnet4_config_size():
     cfg = yaml.safe_load(Path("configs/train_coatnet4.yaml").read_text())
-    model = build_model(cfg["model"], n_classes=63)
-    assert abs(count_parameters(model) / 1e6 - 133.6) < 0.5  # the paper's CoAtNet-4
+    model = build_model(cfg["model"], n_classes=36)
+    assert count_parameters(model) == 133_573_596  # their coatnet_bigger2 (tested_architectures.ipynb), 36 classes
+
+
+def test_chained_scheduler_matches_authors():
+    """Same learning rates as their train_model.py, also after a resume from a saved state."""
+    cfg = yaml.safe_load(Path("configs/train_coatnet4.yaml").read_text())["train"]
+    def ours():
+        opt = torch.optim.Adam([torch.nn.Parameter(torch.zeros(1))], lr=cfg["lr"])
+        return opt, make_scheduler(opt, cfg)
+    opt_t = torch.optim.Adam([torch.nn.Parameter(torch.zeros(1))], lr=cfg["lr"])
+    theirs = torch.optim.lr_scheduler.ChainedScheduler([
+        torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(opt_t, T_0=20, T_mult=1),
+        torch.optim.lr_scheduler.PolynomialLR(opt_t, total_iters=1500, power=0.7)])
+    opt, sched = ours()
+    lrs, ref = [], []
+    for epoch in range(120):
+        if epoch == 50:  # resume halfway, as after a Colab disconnect
+            state = sched.state_dict()
+            opt, sched = ours()
+            sched.load_state_dict(state)
+            opt.param_groups[0]["lr"] = opt_t.param_groups[0]["lr"]  # the optimizer state carries the lr
+        lrs.append(opt.param_groups[0]["lr"]), ref.append(opt_t.param_groups[0]["lr"])
+        opt.step(), sched.step(), opt_t.step(), theirs.step()
+    assert lrs == pytest.approx(ref, rel=1e-12)
+    assert max(lrs) == pytest.approx(1e-4) and min(lrs) < 1e-6
 
 
 def test_coatnet3_config_size_and_shape():
