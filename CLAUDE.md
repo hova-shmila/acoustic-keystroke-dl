@@ -49,6 +49,13 @@ python scripts/train.py --config configs/train_coatnet4.yaml --auto-resume \
 
 Batch sizes come from the authors' rule (`batch_size: auto`): 128 for all three tasks (train clips: `public` × `alnum36` 2,258; `public` × `all63` 2,755, fixed to 128 by `batch_size_saved`; `rasca_all` × `all63` 2,358).
 
+## Our code, not theirs (decided Nov 29 2026)
+
+* We train with **our own code** (`src/keystroke/`), not the authors' scripts. It already reproduces their pipeline: same CoAtNet layers and module names (`authors_layout: true` gives outputs identical to their model with the same weights), same spectrograms, normalization, augmentation, optimizer, scheduler and stopping rules. Using their code would give the same results and lose our Colab resume, dashboards and final-test guard.
+* **No retraining is needed** for the two completed runs: they already used these settings.
+* **No published weights exist** for Paper B (no checkpoints in their repo, no link in the paper or README). Every model is trained by us.
+* Their code is MIT-licensed. Files that follow it are listed in `THIRD_PARTY_NOTICES.md` with their license text; keep that file when copying or publishing those files, and cite the paper.
+
 ## Reproduction settings (the authors' code wins over their paper text)
 
 Decided Nov 25 2026: where Paper B's text and code disagree, the code wins, including their attention layout bug.
