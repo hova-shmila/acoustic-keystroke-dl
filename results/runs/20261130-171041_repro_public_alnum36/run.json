@@ -1,0 +1,43 @@
+{
+ "run_id": "20261130-171041_repro_public_alnum36",
+ "name": "repro_public_alnum36",
+ "status": "running",
+ "started": "2026-11-30T17:10:41",
+ "finished": null,
+ "duration_s": null,
+ "epochs_run": 1,
+ "best_epoch": 1,
+ "best_val_loss": 16.39051055908203,
+ "settings": {
+  "model": "coatnet",
+  "subset": "public",
+  "class_set": "alnum36",
+  "split_scheme": "repo",
+  "normalization": "authors_waveform",
+  "seed": 42
+ },
+ "git_commit": "a4447ef443db1fcc334cb73ca8f6640cc86030d5",
+ "git_dirty": false,
+ "device": "cpu",
+ "evals": {},
+ "error": null,
+ "training": {
+  "parameters": 76409476,
+  "batch_size": 128,
+  "train_clips": 2258,
+  "val_clips": 428,
+  "classes": 36,
+  "best_metric": "val_top1",
+  "stop_on": [
+   "val_loss",
+   "val_top1"
+  ],
+  "patience": 51,
+  "max_epochs": 1500,
+  "epochs_without_improvement": {
+   "val_loss": 0,
+   "val_top1": 0
+  },
+  "stopped": null
+ }
+}
