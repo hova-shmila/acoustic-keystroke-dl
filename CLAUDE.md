@@ -102,7 +102,7 @@ Python 3.12. `pip install -e ".[dev]"`, then:
 2. The notebook mounts Drive, clones or pulls, runs `pip install -e .` and Setup steps 0–2 on the runtime's disk, then `scripts/train.py --config {CONFIG} --auto-resume --set {SETS} run.root={RUN_ROOT}`.
 3. Runs go to Drive (`RUN_ROOT = /content/drive/MyDrive/acoustic-keystroke/runs`). After a disconnect: reconnect and Run all with the settings unchanged; `--auto-resume` continues the unfinished run with the same config from its `last.pt`.
 4. After training, the last cell copies every run in `RUN_ROOT` without checkpoints to `results/runs/` and pushes (`results: <run_id> (<status>)`). Locally: `git pull`, open `results/runs/dashboard.html`.
-5. Drive space: CoAtNet-3 `last.pt` ~0.9 GB, CoAtNet-4 ~1.6 GB. Delete `last.pt` from Drive once the run is completed and `best.pt` is on the PC; empty Drive's trash.
+5. Drive space: CoAtNet-3 `last.pt` ~0.9 GB, CoAtNet-4 ~1.6 GB. Each checkpoint replaces `last.pt` (and `best.pt`), and Drive moves the replaced file to its trash, which still counts against the quota. So the notebook (the cell after the Drive mount, which asks for Google sign-in) runs a background thread that permanently deletes trashed `last.pt` / `best.pt` files in folders named `checkpoints` every 3 minutes. Delete `last.pt` from Drive once the run is completed and `best.pt` is on the PC.
 
 ## Runs and dashboards
 
