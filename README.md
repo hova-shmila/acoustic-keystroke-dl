@@ -1,7 +1,23 @@
 # acoustic-keystroke-dl
-Acoustic side-channel attack (ASCA) system that recognizes keystrokes from keyboard sound
 
-Current goal: reproduce the CoAtNet results of Przybytniowska, Żychowski and Mańdziuk, IJCNN 2026 (Paper B) with our own code (`CLAUDE.md`). Parts of the code follow the authors' MIT-licensed code; see `THIRD_PARTY_NOTICES.md`.
+Deep-learning research on **acoustic side-channel attacks (ASCA)**: recognizing which key was pressed from the sound of the keystroke. A spectrogram of each keystroke clip goes into an image classifier (CoAtNet). The purpose is defensive and educational, so we use only public datasets and our own recordings.
+
+**Current goal:** reproduce Paper B's CoAtNet results with our own code: CoAtNet-3 on the clean datasets (36 and 63 keys) and CoAtNet-4 on R-ASCA. Targets, settings and run status are in [`CLAUDE.md`](CLAUDE.md).
+
+## Papers
+
+* **Paper B (reproduced):** J. Przybytniowska, A. Żychowski and J. Mańdziuk, *Deep Learning for Acoustic Side-Channel Attacks on Keyboards. Sterile vs. Noisy Environments*, IJCNN 2026 ([`docs/ASCA_IJCNN2026.pdf`](docs/ASCA_IJCNN2026.pdf)).
+  It introduces R-ASCA, keystrokes recorded on a MacBook in four environments (clean, outdoor, dishwasher, washing machine),
+  and compares CNNs and vision transformers. Code and data:
+  [przybytniowskaj/KeystrokeDetection](https://github.com/przybytniowskaj/KeystrokeDetection) (MIT).
+* **Paper A (background):** S. A. Ayati, J. H. Park, Y. Cai and M. Botacin, *Making Acoustic Side-Channel Attacks on Noisy
+  Keyboards Viable with LLM-Assisted Spectrograms' "Typo" Correction*, arXiv:2504.11622, 2025
+  ([`docs/2504.11622.pdf`](docs/2504.11622.pdf)). It uses vision transformers for keystrokes and LLMs to correct mispredicted text.
+* **Harrison et al. (dataset):** J. Harrison, E. Toreini and M. Mehrnezhad, *A Practical Deep Learning-Based Acoustic Side
+  Channel Attack on Keyboards*, arXiv:2308.01074, 2023 ([`docs/2308.01074v1.pdf`](docs/2308.01074v1.pdf)). It provides the
+  Phone and Zoom recordings ("Practical" in Paper B).
+
+Parts of our code follow the authors' MIT-licensed code of Paper B; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## Setup
 
@@ -43,11 +59,10 @@ pip install -r requirements-lock.txt
 pip install -e ".[dev]" --no-deps
 ```
 
-**4. Point the project at the data.** Edit `raw_root` in `configs/data.yaml` to the folder that contains `train/`, `val/` and `test/` of the R-ASCA dataset (https://github.com/przybytniowskaj/KeystrokeDetection, folder `R-ASCA/`).
-
-**5. Build the processed data and run the tests:**
+**4. Download the data, build the processed data and run the tests:**
 
 ```bash
+python scripts/fetch_data.py      # the authors' repo at the pinned commit, into data/raw/
 python scripts/build_manifest.py
 python scripts/preprocess.py
 pytest
