@@ -1,0 +1,243 @@
+{
+ "run_id": "20261204-070632_repro_coatnet4_rasca_all_all63",
+ "name": "repro_coatnet4_rasca_all_all63",
+ "status": "completed",
+ "started": "2026-12-04T07:06:32",
+ "finished": "2026-12-04T09:47:14",
+ "duration_s": 9642.5,
+ "epochs_run": 329,
+ "best_epoch": 278,
+ "best_val_loss": 0.5256330966949463,
+ "settings": {
+  "model": "coatnet",
+  "subset": "rasca_all",
+  "class_set": "all63",
+  "split_scheme": "repo",
+  "normalization": "authors_waveform",
+  "seed": 42
+ },
+ "git_commit": "c0e9ac41c74f2796b5829ab308f2b8f91c7a7e48",
+ "git_dirty": false,
+ "device": "Tesla T4",
+ "evals": {
+  "val_public": {
+   "subset": "public",
+   "split": "val",
+   "overall": {
+    "n": 529,
+    "loss": 9.207318443306479,
+    "top1": 0.013232514177693762,
+    "top5": 0.09829867674858223,
+    "precision_macro": 0.018657531541807007,
+    "recall_macro": 0.015027322404371584,
+    "f1_macro": 0.012383507203179335,
+    "precision_weighted": 0.01813080791327673,
+    "recall_weighted": 0.013232514177693763,
+    "f1_weighted": 0.011852666552099446,
+    "balanced_accuracy": 0.015027322404371584,
+    "ece": 0.577504592618442
+   },
+   "environment": {
+    "mka": 0.012987012987012988,
+    "noiseless": 0.0,
+    "phone": 0.0,
+    "zoom": 0.037037037037037035
+   },
+   "weak": {
+    "n": 0
+   }
+  },
+  "val_practical": {
+   "subset": "practical",
+   "split": "val",
+   "overall": {
+    "n": 216,
+    "loss": 10.098530265451043,
+    "top1": 0.018518518518518517,
+    "top5": 0.1111111111111111,
+    "precision_macro": 0.01402347114556417,
+    "recall_macro": 0.018518518518518517,
+    "f1_macro": 0.012408667170571933,
+    "precision_weighted": 0.014023471145564168,
+    "recall_weighted": 0.018518518518518517,
+    "f1_weighted": 0.012408667170571933,
+    "balanced_accuracy": 0.018518518518518517,
+    "ece": 0.5635994688297312
+   },
+   "environment": {
+    "phone": 0.0,
+    "zoom": 0.037037037037037035
+   },
+   "weak": {
+    "n": 0
+   }
+  },
+  "val_mka": {
+   "subset": "mka",
+   "split": "val",
+   "overall": {
+    "n": 231,
+    "loss": 7.486764191570115,
+    "top1": 0.012987012987012988,
+    "top5": 0.09090909090909091,
+    "precision_macro": 0.010734463276836158,
+    "recall_macro": 0.012711864406779662,
+    "f1_macro": 0.008747949699289229,
+    "precision_weighted": 0.010966810966810967,
+    "recall_weighted": 0.012987012987012988,
+    "f1_weighted": 0.008937299259879905,
+    "balanced_accuracy": 0.012711864406779662,
+    "ece": 0.49462817702845574
+   },
+   "environment": {
+    "mka": 0.012987012987012988
+   },
+   "weak": {
+    "n": 0
+   }
+  },
+  "val_noiseless": {
+   "subset": "noiseless",
+   "split": "val",
+   "overall": {
+    "n": 82,
+    "loss": 11.706663203394687,
+    "top1": 0.0,
+    "top5": 0.08536585365853659,
+    "precision_macro": 0.0,
+    "recall_macro": 0.0,
+    "f1_macro": 0.0,
+    "precision_weighted": 0.0,
+    "recall_weighted": 0.0,
+    "f1_weighted": 0.0,
+    "balanced_accuracy": 0.0,
+    "ece": 0.8534148502640607
+   },
+   "environment": {
+    "noiseless": 0.0
+   },
+   "weak": {
+    "n": 0
+   }
+  },
+  "val_rasca_all": {
+   "subset": "rasca_all",
+   "split": "val",
+   "overall": {
+    "n": 456,
+    "loss": 0.5659033183411162,
+    "top1": 0.8333333333333334,
+    "top5": 0.9692982456140351,
+    "precision_macro": 0.8516606849940183,
+    "recall_macro": 0.8319538926681784,
+    "f1_macro": 0.8315339316113308,
+    "precision_weighted": 0.8536969183350763,
+    "recall_weighted": 0.8333333333333334,
+    "f1_weighted": 0.8333294039257864,
+    "balanced_accuracy": 0.8319538926681784,
+    "ece": 0.032571852926099494
+   },
+   "environment": {
+    "clean": 0.9512195121951219,
+    "dishwasher": 0.8666666666666667,
+    "outdoor": 0.7628865979381443,
+    "washing_machine": 0.7327586206896551
+   },
+   "weak": {
+    "n": 18,
+    "loss": 1.8434757844937322,
+    "top1": 0.5,
+    "top5": 0.7777777777777778,
+    "precision_macro": 0.47058823529411764,
+    "recall_macro": 0.5,
+    "f1_macro": 0.47058823529411764,
+    "precision_weighted": 0.5,
+    "recall_weighted": 0.5,
+    "f1_weighted": 0.4814814814814815,
+    "balanced_accuracy": 0.5,
+    "ece": 0.24339006758398476
+   }
+  },
+  "val_rasca_clean": {
+   "subset": "rasca_clean",
+   "split": "val",
+   "overall": {
+    "n": 123,
+    "loss": 0.14336844973306748,
+    "top1": 0.9512195121951219,
+    "top5": 1.0,
+    "precision_macro": 0.9629629629629629,
+    "recall_macro": 0.9523809523809523,
+    "f1_macro": 0.9502645502645501,
+    "precision_weighted": 0.9620596205962061,
+    "recall_weighted": 0.951219512195122,
+    "f1_weighted": 0.9490514905149053,
+    "balanced_accuracy": 0.9523809523809523,
+    "ece": 0.06966434770483315
+   },
+   "environment": {
+    "clean": 0.9512195121951219
+   },
+   "weak": {
+    "n": 0
+   }
+  },
+  "val_rasca_noisy": {
+   "subset": "rasca_noisy",
+   "split": "val",
+   "overall": {
+    "n": 333,
+    "loss": 0.7219747558242564,
+    "top1": 0.7897897897897898,
+    "top5": 0.9579579579579579,
+    "precision_macro": 0.8159863945578233,
+    "recall_macro": 0.7854497354497356,
+    "f1_macro": 0.782368381177905,
+    "precision_weighted": 0.8199127699127698,
+    "recall_weighted": 0.7897897897897899,
+    "f1_weighted": 0.7874177874177873,
+    "balanced_accuracy": 0.7854497354497356,
+    "ece": 0.04716497883424382
+   },
+   "environment": {
+    "dishwasher": 0.8666666666666667,
+    "outdoor": 0.7628865979381443,
+    "washing_machine": 0.7327586206896551
+   },
+   "weak": {
+    "n": 18,
+    "loss": 1.8434758169623688,
+    "top1": 0.5,
+    "top5": 0.7777777777777778,
+    "precision_macro": 0.47058823529411764,
+    "recall_macro": 0.5,
+    "f1_macro": 0.47058823529411764,
+    "precision_weighted": 0.5,
+    "recall_weighted": 0.5,
+    "f1_weighted": 0.4814814814814815,
+    "balanced_accuracy": 0.5,
+    "ece": 0.2433900659283002
+   }
+  }
+ },
+ "error": null,
+ "training": {
+  "parameters": 133601271,
+  "batch_size": 128,
+  "train_clips": 2358,
+  "val_clips": 456,
+  "classes": 63,
+  "best_metric": "val_top1",
+  "stop_on": [
+   "val_loss",
+   "val_top1"
+  ],
+  "patience": 51,
+  "max_epochs": 1500,
+  "epochs_without_improvement": {
+   "val_top1": 51,
+   "val_loss": 10
+  },
+  "stopped": "early stopping"
+ }
+}
