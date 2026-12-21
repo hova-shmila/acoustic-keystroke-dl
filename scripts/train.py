@@ -1,4 +1,4 @@
-"""Train the keystroke classifier (CoAtNet) and evaluate it on the val split.
+"""Train the keystroke classifier (CoAtNet or MOAT) and evaluate it on the val split.
 
 Reads a train config (default configs/train_coatnet3.yaml) + data.yaml + the features config it
 names (`features_config`, configs/features_rasca.yaml: the authors' pipeline). Optimizer, scheduler,

@@ -17,6 +17,10 @@ matches it:
 * `configs/train_coatnet3.yaml`, `configs/features_rasca.yaml` (after their `configs/config.yaml`)
 * `configs/train_coatnet4.yaml` (after `coatnet_bigger2` in their `notebooks/tested_architectures.ipynb` and the
   "chained" scheduler in their `src/train_model.py`)
+* `src/keystroke/models/moat.py` (after their `src/models/moat.py`, which builds on the timm blocks
+  `DepthwiseSeparableConv` and `SqueezeExcite` from timm 0.6.13, Apache-2.0, written out with the same names)
+* `configs/train_moat3_window.yaml` (after `moat` `bigger_window` in their `configs/config.yaml` and the run
+  in their `notebooks/evaluation.ipynb`)
 
 Their data (`R-ASCA/`) is downloaded at run time by `scripts/fetch_data.py` and is not part of this repository.
 Its public parts come from other datasets with their own terms: Harrison et al. 2023 (`practical/`),
