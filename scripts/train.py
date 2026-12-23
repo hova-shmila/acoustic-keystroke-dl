@@ -1,4 +1,4 @@
-"""Train the keystroke classifier (CoAtNet) and evaluate it on the val split.
+"""Train the keystroke classifier (CoAtNet or MOAT) and evaluate it on the val split.
 
 Reads a train config (default configs/train_coatnet3.yaml) + data.yaml + the features config it
 names (`features_config`, configs/features_rasca.yaml: the authors' pipeline). Optimizer, scheduler,
@@ -42,7 +42,7 @@ from keystroke.eval.metrics import summary_metrics
 from keystroke.eval.runs import Run, find_resumable
 from keystroke.models import build_model, count_parameters
 from keystroke.models.training import (EarlyStopping, load_checkpoint, make_loss, make_optimizer, make_scheduler,
-                                       predict, resolve_batch_size, rng_state, save_checkpoint, seed_everything, set_rng_state,
+                                       predict, resolve_batch_size, authors_loss, rng_state, save_checkpoint, seed_everything, set_rng_state,
                                        train_one_epoch)
 
 
@@ -156,6 +156,8 @@ def train(run: Run) -> None:
         y_val, p_val = predict(model, val_loader, device, amp)
         val = summary_metrics(y_val, p_val, cfg["evaluate"]["top_k"], cfg["evaluate"]["ece_bins"])
         k = f"top{cfg['evaluate']['top_k']}"
+        if tr.get("val_loss", "mean") == "authors":  # their validate(): sum of batch means / clips
+            val["loss"] = authors_loss(y_val, p_val, batch_size)
         row = dict(epoch=epoch, train_loss=fit["loss"], val_loss=val["loss"], train_top1=fit["top1"],
                       val_top1=val["top1"], **{f"val_{k}": val[k]}, val_f1_macro=val["f1_macro"],
                       lr=lr, epoch_time_s=round(time.time() - t0, 2))

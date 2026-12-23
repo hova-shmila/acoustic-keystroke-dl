@@ -136,6 +136,14 @@ def predict(model: nn.Module, loader, device: torch.device, amp: bool) -> tuple[
     return np.concatenate(ys), np.concatenate(probs)
 
 
+def authors_loss(y_true: np.ndarray, probs: np.ndarray, batch_size: int) -> float:
+    """The loss their validate() reports: the sum of the per-batch mean cross-entropies divided by the
+    number of clips (batches of `batch_size` in loader order, the last one shorter). Their early
+    stopping compares this value between epochs, so `train.val_loss: authors` uses it too."""
+    nll = -np.log(np.clip(probs[np.arange(len(y_true)), y_true], 1e-12, 1.0))
+    return float(sum(nll[i:i + batch_size].mean() for i in range(0, len(nll), batch_size)) / len(nll))
+
+
 # --- checkpoints -------------------------------------------------------------
 
 def rng_state(loader_generator: torch.Generator) -> dict:

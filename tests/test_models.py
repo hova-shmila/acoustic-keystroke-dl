@@ -53,6 +53,78 @@ def test_chained_scheduler_matches_authors():
     assert max(lrs) == pytest.approx(1e-4) and min(lrs) < 1e-6
 
 
+def test_moat3_window_config_size_and_shape():
+    cfg = yaml.safe_load(Path("configs/train_moat3_window.yaml").read_text())
+    model = build_model(cfg["model"], n_classes=63)
+    assert count_parameters(model) == 117_240_055  # their moat "bigger_window" ("#116M"), 63 classes
+    model.eval()
+    assert model(torch.zeros(1, 1, 64, 64)).shape == (1, 63)
+
+
+AUTHORS_MOAT = Path("data/raw/KeystrokeDetection/src/models/moat.py")
+
+
+@pytest.mark.parametrize("window", [True, False])
+def test_moat_matches_authors(window):
+    """Their MOAT (timm blocks) with their weights gives the same outputs as ours: same layers, same names."""
+    pytest.importorskip("timm")
+    if not AUTHORS_MOAT.exists():
+        pytest.skip("run scripts/fetch_data.py first")
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("authors_moat", AUTHORS_MOAT)
+    authors = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(authors)
+    cfg = dict(img_size=64, in_channels=1, embed_dim=16, depths=[2, 2, 2, 2], channels=[16, 32, 64, 64],
+               attn_drop=0.3, drop=0.3, use_window=window, window_size=16)
+    theirs = authors.MOAT(num_classes=7, **cfg).eval()
+    ours = build_model({"name": "moat", "params": cfg}, n_classes=7).eval()
+    assert list(ours.state_dict()) == list(theirs.state_dict())
+    ours.load_state_dict(theirs.state_dict())
+    x = torch.randn(4, 1, 64, 64)
+    with torch.no_grad():
+        assert torch.allclose(ours(x), theirs(x), atol=1e-5)
+
+
+def test_moat_initial_weights_match_authors():
+    """With the same seed, our MOAT starts from exactly their weights: same layers built in the same order,
+    timm's trunc_normal_ for the attention bias tables, then Kaiming in their init_linear order."""
+    pytest.importorskip("timm")
+    if not AUTHORS_MOAT.exists():
+        pytest.skip("run scripts/fetch_data.py first")
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("authors_moat", AUTHORS_MOAT)
+    authors = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(authors)
+    cfg = dict(img_size=64, in_channels=1, embed_dim=16, depths=[2, 2, 2, 2], channels=[16, 32, 64, 64],
+               attn_drop=0.3, drop=0.3, use_window=True, window_size=16)
+
+    def init_linear(m):  # their src/utils/train_eval.py
+        if isinstance(m, (torch.nn.Conv2d, torch.nn.Linear)):
+            torch.nn.init.kaiming_normal_(m.weight)
+            if m.bias is not None:
+                torch.nn.init.zeros_(m.bias)
+
+    torch.manual_seed(0)
+    theirs = authors.MOAT(num_classes=7, **cfg)
+    theirs.apply(init_linear)
+    torch.manual_seed(0)
+    ours = build_model({"name": "moat", "params": {**cfg, "kaiming_init": True}}, n_classes=7)
+    t, o = theirs.state_dict(), ours.state_dict()
+    assert list(t) == list(o)
+    for name in t:
+        assert torch.equal(t[name], o[name]), name
+
+
+def test_authors_val_loss_is_sum_of_batch_means_over_clips():
+    from keystroke.models.training import authors_loss
+    torch.manual_seed(0)
+    logits, y = torch.randn(123, 63), torch.randint(0, 63, (123,))
+    expected = sum(torch.nn.functional.cross_entropy(logits[i:i + 32], y[i:i + 32]).item()
+                   for i in range(0, 123, 32)) / 123
+    got = authors_loss(y.numpy(), torch.softmax(logits, 1).numpy(), 32)
+    assert abs(got - expected) < 1e-5
+
+
 def test_coatnet3_config_size_and_shape():
     cfg = yaml.safe_load(Path("configs/train_coatnet3.yaml").read_text())
     model = build_model(cfg["model"], n_classes=36)

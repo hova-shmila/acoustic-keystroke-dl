@@ -2,7 +2,20 @@
 
 Acoustic side-channel attack (ASCA) research project: recognize keystrokes from keyboard sound. Purpose is defensive and educational; use only public datasets and self-recorded data.
 
-**Current goal (Nov 29 2026): reproduce four results of Paper B with CoAtNet only.** Nothing else is in scope until these are done: no MOAT, no Swin, no CNN, no Paper A, no LLM correction, no own experiments. The full earlier notes (data checks, October runs, Paper A plans, LLM plans, leakage ideas) are kept in `draft/CLAUDE_history.md`; they are history, not instructions.
+**Current goal (Dec 21 2026): stage 1 of the new plan, reproduce Paper B's MOAT trained and tested on R-ASCA Clean only, 63 keys (Table III row 1: 87.57%).** R-ASCA Clean was recorded on a MacBook Pro 14" M3, the same keyboard as Chen's MacBook Pro 14" M3 Pro. Next stages, not started: record 10–15 typists on that laptop with the same protocol, measure the drop on unseen typists, then improve (normalization of loudness, augmentation that imitates typists, contrastive learning, k-means on embeddings). The four CoAtNet targets below are trained and evaluated on val; their test runs wait for the user. Out of scope: Swin, CNN, Paper A, LLM correction. The full earlier notes are kept in `draft/CLAUDE_history.md`; they are history, not instructions.
+
+## Stage 1: MOAT on R-ASCA Clean (decided Dec 21 2026)
+
+* Target: Table III row 1, MOAT trained on Clean, tested on Clean, full keyboard: test top-1 **87.57%** (148 of 169 clips). The paper's "top-5 98.22%" is really top-4 (their `train_model.py` logs `test_acc5 = res[4]`, the top-4 value); the true top-5 is **98.82%** (167 of 169, their notebook's `test_acc10_custom_mac`). The 36-key row (70.00%) is a different MOAT (`bigger`, no window, CosineAnnealingLR) and is not a target now.
+* Their run (`notebooks/evaluation.ipynb`, `custom_mac_all` table): `moat_bigger_window_adam_chained_lr_0.0001_wd_0.05_...`, dataset `custom_mac` (= our `rasca_clean`), special keys on (= `all63`). It is the best of 13 configurations in that table, picked on test, so the number is optimistic. In the same table their CoAtNet-4 (`bigger2`, chained) gets 86.39% and CoAtNet-3 77.51%.
+* Model (`configs/train_moat3_window.yaml`, `src/keystroke/models/moat.py`): their `bigger_window`: embed_dim 256, depths [3, 5, 9, 3], channels [256, 512, 768, 1024], head size 32 (`num_heads: 32`), window 16, attn_drop and drop 0.3, Kaiming init. 117,240,055 parameters with 63 classes. Our module names match theirs and a test checks that their `state_dict` gives the same outputs in ours (needs `timm`, else skipped). Kept from their code: the 4 x 4 and 2 x 2 attention maps are zero-padded to the 16 x 16 window without a mask; `attn_drop` is never applied.
+* Training: as CoAtNet-4 (Adam, L2 0.05, lr 1e-4, chained scheduler, patience 51, max 1500 epochs, seed 42). Batch size 32 by their rule (580 train clips). `last.pt` ~1.4 GB.
+* Made identical to theirs on Dec 23 2026 (after an independent review): the attention bias tables use timm 0.6.13's `trunc_normal_` (it draws differently from torch's), and the val loss used for early stopping is theirs (`train.val_loss: authors`: sum of per-batch mean losses / clips). With the same seed our initial weights equal theirs exactly (a test checks it). What cannot be made identical: they set the seed after building the model and the augmentation, so their initial weights and stretch rates are not reproducible; class order (ours `labels.yaml`, theirs sorted folder names) only permutes the head's random rows.
+
+```bash
+python scripts/train.py --config configs/train_moat3_window.yaml --auto-resume \
+  --set run.name=repro_moat3_window_rasca_clean_all63 data.subset=rasca_clean data.class_set=all63
+```
 
 ## Reference paper
 
@@ -28,8 +41,9 @@ Acoustic side-channel attack (ASCA) research project: recognize keystrokes from 
 |---|---|---|---|---|
 | `20261128-090946_coatnet3_repro` | `train_coatnet3.yaml` | `public` × `all63` (result 3) | completed | 90.93% |
 | `20261128-170045_repro_rasca_all_all63` | `train_coatnet3.yaml` | `rasca_all` × `all63` (CoAtNet-3, notebook number above) | completed | 81.80% (Clean 96.7) |
-| not run yet | `train_coatnet3.yaml` | `public` × `alnum36` (results 1 and 2) | to train | |
-| not run yet | `train_coatnet4.yaml` | `rasca_all` × `all63` (result 4) | to train | |
+| `20261203-092436_repro_public_alnum36` | `train_coatnet3.yaml` | `public` × `alnum36` (results 1 and 2) | completed | 88.79% (Practical 87.04) |
+| `20261204-070632_repro_coatnet4_rasca_all_all63` | `train_coatnet4.yaml` | `rasca_all` × `all63` (result 4) | completed | 83.33% (Clean 95.12) |
+| not run yet | `train_moat3_window.yaml` | `rasca_clean` × `all63` (stage 1, Table III row 1) | to train | |
 
 **Order of work:** first all trainings (evaluated on val only). The test split is evaluated only after all four models are trained, once per final model (`scripts/test.py <run folder> --final`). Do not run tests before the user asks.
 
@@ -80,11 +94,11 @@ Decided Nov 25 2026: where Paper B's text and code disagree, the code wins, incl
 
 * `src/keystroke/data/`: manifest loading and subsets (`subsets.py`, incl. the unused `time_ordered` split scheme), labels (`labels.py`, `configs/labels.yaml`: `alnum36` is the first 36 entries of `all63`), `AuthorsDataset` (`dataset.py`).
 * `src/keystroke/features/authors.py`: the authors' spectrogram pipeline, stats and augmentation.
-* `src/keystroke/models/`: `coatnet.py` (CoAtNet with module names matching theirs, so their `state_dict` loads), `training.py` (optimizer, scheduler, early stopping, checkpoints, resume).
+* `src/keystroke/models/`: `coatnet.py` (CoAtNet with module names matching theirs, so their `state_dict` loads), `moat.py` (MOAT, the same), `training.py` (optimizer, scheduler, early stopping, checkpoints, resume).
 * `src/keystroke/segmentation/peaks.py`: used by `scripts/preprocess.py` only.
 * `src/keystroke/eval/`: metrics, run folders and history (`runs.py`), dashboards, checkpoint evaluation and the final-test guard (`checkpoint.py`).
 * `scripts/`: `fetch_data.py`, `build_manifest.py`, `preprocess.py`, `train.py`, `test.py`, `fetch_weights.py`, `sync_results.py`.
-* `configs/`: `data.yaml`, `labels.yaml`, `features_rasca.yaml`, `train_coatnet3.yaml`, `train_coatnet4.yaml`.
+* `configs/`: `data.yaml`, `labels.yaml`, `features_rasca.yaml`, `train_coatnet3.yaml`, `train_coatnet4.yaml`, `train_moat3_window.yaml`.
 * `draft/` (moved out Nov 29 2026; not imported by anything in `src/`, `scripts/` or `tests/`): our own pipeline (`features/spectrogram.py`, `normalize.py`, `augment.py`, `noise.py`, `data/dataset_own.py`, `configs/features.yaml`, `scripts/compute_train_stats.py`, `tests/test_features_own.py`, `notebooks/01_spectrograms.ipynb`), the small CNN (`models/small_cnn.py`, `configs/train.yaml`), empty `correction/` and `nextword/` packages, `ROADMAP.md`, and the old `CLAUDE_history.md`. Code there would need its imports fixed to run again.
 
 ## Setup

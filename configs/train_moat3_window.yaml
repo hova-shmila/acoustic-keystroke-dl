@@ -1,0 +1,69 @@
+# Paper B (R-ASCA) Table III, row 1: MOAT trained on Clean only and tested on Clean, full keyboard.
+# Target: test top-1 87.57% (148 of 169 Clean test clips), top-5 98.82% (167 of 169).
+# (The paper's "top-5 98.22%" is their top-4: train_model.py logs test_acc5 = res[4].)
+# Exactly the authors' run, found Dec 21 2026 in their notebooks/evaluation.ipynb (custom_mac_all table):
+#   run:   moat_bigger_window_adam_chained_lr_0.0001_wd_0.05_... (dataset custom_mac, special keys on),
+#          test_acc1_custom_mac 87.57, test_acc1_custom_noisy 13.48 (Table III, Clean -> Noisy)
+#   model: their "bigger_window" in configs/config.yaml (MOAT-3 with windows, "#116M"):
+#          embed_dim 256, depths [3, 5, 9, 3], channels [256, 512, 768, 1024], window 16, dropout 0.3.
+#          117,240,055 parameters with 63 classes, the same count as their src/models/moat.py builds.
+#   The 87.57 is the best of the 13 configurations in that table, picked on test, so it is optimistic.
+# Training as in their train_model.py, the same rules as train_coatnet4.yaml.
+
+features_config: configs/features_rasca.yaml   # the authors' spectrograms and augmentation
+
+run:
+  name: moat3_window_rasca_clean_all63
+  root: results/local       # local runs (git-ignored); Colab sets this to Drive
+  seed: 42                  # config.yaml
+
+data:
+  subset: rasca_clean       # their custom_mac: R-ASCA Clean only (580 train / 123 val / 169 test clips)
+  class_set: all63          # alnum36 | all63
+  split_scheme: repo
+  max_clips: null           # smoke tests only: a random N clips of train and of val
+
+model:
+  name: moat
+  params:                   # their moat "bigger_window"
+    img_size: 64
+    in_channels: 1
+    embed_dim: 256
+    depths: [3, 5, 9, 3]
+    channels: [256, 512, 768, 1024]
+    num_heads: 32           # their default: the size of one head
+    use_window: true
+    window_size: 16         # larger than the 4 x 4 and 2 x 2 maps: they are zero-padded to 16 x 16, as in theirs
+    attn_drop: 0.3
+    drop: 0.3
+    kaiming_init: true      # init_linear
+
+train:
+  loss: cross_entropy
+  optimizer: adam           # saved name and run script
+  lr: 1.0e-4                # saved name: lr_0.0001
+  weight_decay: 0.05        # saved name: wd_0.05; with adam: L2 on the gradient
+  no_decay_norm_bias: false # partial_wd: false in their config.yaml
+  batch_size: auto          # their rule: power of two <= train clips / 10 -> 32 for rasca_clean (580 clips)
+  batch_size_saved: {}
+  scheduler: chained        # saved name: ChainedScheduler of
+  scheduler_t0: 20          #   CosineAnnealingWarmRestarts(T_0=20, T_mult=1) (eta_min 0)
+  scheduler_t_mult: 1
+  min_lr: 0.0
+  poly_total_iters: 1500    #   and PolynomialLR(total_iters=num_epochs=1500, power=0.7)
+  poly_power: 0.7
+  best_metric: val_top1     # best.pt = the epoch with the best val accuracy
+  stop_on: [val_loss, val_top1]   # stop when either has not improved for the patience
+  val_loss: authors          # val loss as their validate() computes it (sum of batch means / clips), for early stopping
+  early_stopping_patience: 51     # theirs stops when the counter is > 50
+  max_epochs: 1500          # config.yaml
+  amp: false                # they train in full precision
+  num_workers: 2
+  checkpoint_every: 10      # last.pt is ~1.4 GB (weights + Adam state)
+
+evaluate:
+  split: val                # train or val; test is only for the final model (scripts/test.py)
+  subsets: [rasca_clean, rasca_noisy, rasca_all]   # Clean (the target) and Clean -> Noisy (Table III row 2)
+  top_k: 5                  # top-k accuracy and the k candidates saved per clip
+  weak_contrast_db: 10      # clips with a peak < this many dB above their median energy
+  ece_bins: 15

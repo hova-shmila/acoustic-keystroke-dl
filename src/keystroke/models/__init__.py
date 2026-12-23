@@ -4,9 +4,11 @@
 from torch import nn
 
 from keystroke.models.coatnet import CoAtNet
+from keystroke.models.moat import MOAT
 
 MODELS = {
     "coatnet": CoAtNet,
+    "moat": MOAT,
 }
 
 
