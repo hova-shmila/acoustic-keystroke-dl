@@ -1,5 +1,6 @@
 # Paper B (R-ASCA) Table III, row 1: MOAT trained on Clean only and tested on Clean, full keyboard.
-# Target: test top-1 87.57% (148 of 169 Clean test clips), top-5 98.22%.
+# Target: test top-1 87.57% (148 of 169 Clean test clips), top-5 98.82% (167 of 169).
+# (The paper's "top-5 98.22%" is their top-4: train_model.py logs test_acc5 = res[4].)
 # Exactly the authors' run, found Dec 21 2026 in their notebooks/evaluation.ipynb (custom_mac_all table):
 #   run:   moat_bigger_window_adam_chained_lr_0.0001_wd_0.05_... (dataset custom_mac, special keys on),
 #          test_acc1_custom_mac 87.57, test_acc1_custom_noisy 13.48 (Table III, Clean -> Noisy)
