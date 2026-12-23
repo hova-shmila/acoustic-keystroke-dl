@@ -13,8 +13,24 @@ Kept from their code on purpose (the code wins over the paper):
   num_heads ** -0.5.
 """
 
+import math
+
 import torch
 from torch import nn
+
+
+@torch.no_grad()
+def trunc_normal_(tensor: torch.Tensor, mean: float = 0.0, std: float = 1.0, a: float = -2.0, b: float = 2.0) -> torch.Tensor:
+    """timm 0.6.13 `trunc_normal_` (timm/models/layers/weight_init.py), which their MOAT calls: it draws
+    differently from torch.nn.init.trunc_normal_, so for the same RNG state it gives timm's numbers."""
+    def norm_cdf(x):
+        return (1.0 + math.erf(x / math.sqrt(2.0))) / 2.0
+    lo, hi = norm_cdf((a - mean) / std), norm_cdf((b - mean) / std)
+    tensor.uniform_(2 * lo - 1, 2 * hi - 1)
+    tensor.erfinv_()
+    tensor.mul_(std * math.sqrt(2.0))
+    tensor.add_(mean)
+    return tensor.clamp_(min=a, max=b)
 
 
 def window_partition(x: torch.Tensor, window_size: tuple[int, int]) -> torch.Tensor:
@@ -132,7 +148,7 @@ class RelativeSelfAttention(nn.Module):
         self.relative_position_bias_table = nn.Parameter(
             torch.zeros((2 * window_size[0] - 1) * (2 * window_size[1] - 1), self.num_heads))
         self.register_buffer("relative_position_index", relative_position_index(*window_size))
-        nn.init.trunc_normal_(self.relative_position_bias_table, std=0.02)
+        trunc_normal_(self.relative_position_bias_table, std=0.02)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         b, n, _ = x.shape
@@ -205,8 +221,8 @@ class MOAT(nn.Module):
                                               (img_size // 32, img_size // 32), downscale=i == 0, **attn)
                                     for i in range(depths[3])])
         self.head = nn.Linear(channels[-1], n_classes)
-        if kaiming_init:  # the authors' init_linear (init_linear: true in their runs), applied after building
-            for m in self.modules():
+        if kaiming_init:  # the authors' init_linear (init_linear: true in their runs), applied after building,
+            for m in self.modules():  # in the same order as their model.apply(init_linear)
                 if isinstance(m, (nn.Conv2d, nn.Linear)):
                     nn.init.kaiming_normal_(m.weight)
                     if m.bias is not None:

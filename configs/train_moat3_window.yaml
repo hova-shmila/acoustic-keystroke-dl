@@ -54,6 +54,7 @@ train:
   poly_power: 0.7
   best_metric: val_top1     # best.pt = the epoch with the best val accuracy
   stop_on: [val_loss, val_top1]   # stop when either has not improved for the patience
+  val_loss: authors          # val loss as their validate() computes it (sum of batch means / clips), for early stopping
   early_stopping_patience: 51     # theirs stops when the counter is > 50
   max_epochs: 1500          # config.yaml
   amp: false                # they train in full precision
