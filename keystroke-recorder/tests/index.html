@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Keystroke recorder tests</title>
+<style>
+  body { font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace; margin: 1.5rem; }
+  #summary { font-size: 1.2rem; font-weight: bold; }
+  #summary.pass { color: #138a3e; } #summary.fail { color: #c62828; }
+  pre { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Keystroke recorder tests</h1>
+<p id="summary">Running…</p>
+<pre id="results"></pre>
+<script>
+  // Show load errors (for example a syntax error in a module).
+  window.addEventListener('error', (e) => {
+    const s = document.getElementById('summary');
+    s.textContent = `FAILED to load: ${e.message} (${e.filename}:${e.lineno})`;
+    s.className = 'fail';
+  });
+  // A module that fails to load (wrong MIME type, missing file) does not
+  // reach the handler above.
+  setTimeout(() => {
+    const s = document.getElementById('summary');
+    if (s.textContent === 'Running…' && !document.getElementById('results').textContent) {
+      s.textContent = 'FAILED to load the test modules. Open the browser console (Cmd+Option+J) for the reason.';
+      s.className = 'fail';
+    }
+  }, 15000);
+</script>
+<script type="module">
+  import { run } from './harness.js';
+  import './names.test.js';
+  import './cutting.test.js';
+  import './take.test.js';
+  import './resume.test.js';
+  run();
+</script>
+</body>
+</html>

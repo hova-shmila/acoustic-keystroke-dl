@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- N7: nothing leaves the computer. No network requests are allowed at all. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src blob:; style-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Keystroke recorder</title>
+<link rel="stylesheet" href="./css/style.css">
+<script type="module" src="./js/app.js"></script>
+</head>
+<body>
+<header id="topbar">
+  <span class="app-name">Keystroke recorder</span>
+  <span id="topFolder" class="tag" hidden></span>
+  <span id="topTyper" class="tag" hidden></span>
+  <span id="topProgress" class="tag" hidden></span>
+  <span class="spacer"></span>
+  <button id="topReview" class="link" hidden>Review takes</button>
+</header>
+
+<main>
+<noscript><section class="card"><h1>JavaScript is needed</h1><p>Please enable JavaScript and open this page in Google Chrome.</p></section></noscript>
+
+<!-- R17 -->
+<section id="screen-unsupported" class="card" hidden>
+  <h1>Please open this page in Google Chrome</h1>
+  <p>This recorder saves audio straight into a folder you choose. That needs features that only
+    <strong>Google Chrome</strong> (or Microsoft Edge) on a Mac provides. Safari and Firefox cannot do it.</p>
+  <p id="unsupportedDetail" class="muted"></p>
+</section>
+
+<section id="screen-loading" class="card"><p>Loading…</p></section>
+
+<!-- 1. Choose the folder -->
+<section id="screen-folder" class="card" hidden>
+  <h1>1. Choose the recording folder</h1>
+  <p>Recordings are saved into a folder you choose, for example on an external drive.
+    When you click the button, Chrome shows a folder picker and then asks whether this page may
+    <strong>edit files</strong> in that folder. Choose <strong>Edit files</strong> (or <strong>Allow</strong>).
+    The page only sees the folder's name and what is inside it.</p>
+  <p class="muted">Nothing is uploaded. Audio and key logs stay on this Mac and the chosen drive.</p>
+  <div id="rememberedBox" hidden>
+    <p>Last used folder: <strong id="rememberedName"></strong></p>
+    <button id="useRemembered" class="primary">Use this folder</button>
+    <button id="chooseOther">Choose another folder</button>
+  </div>
+  <div id="chooseBox"><button id="chooseFolder" class="primary">Choose folder</button></div>
+  <p id="folderError" class="error" hidden></p>
+</section>
+
+<!-- 2. Name -->
+<section id="screen-name" class="card" hidden>
+  <h1>2. Your name</h1>
+  <p id="spaceInfo" class="note"></p>
+  <form id="nameForm" autocomplete="off">
+    <label for="typerName">Typer name (English)</label>
+    <div class="row">
+      <input id="typerName" type="text" maxlength="64" dir="auto" required>
+      <button class="primary" type="submit">Next</button>
+    </div>
+  </form>
+  <p id="nameError" class="error" hidden></p>
+  <div id="nameFound" hidden>
+    <p id="nameFoundText"></p>
+    <button id="nameContinue" class="primary">Continue</button>
+    <button id="nameDifferent">Enter a different name</button>
+  </div>
+  <div id="typerListBox" hidden>
+    <p class="muted">Typers already in this folder:</p>
+    <ul id="typerList" class="chips"></ul>
+  </div>
+  <p><button id="changeFolder" class="link">Choose a different folder</button></p>
+</section>
+
+<!-- 3. Setup -->
+<section id="screen-setup" class="card" hidden>
+  <h1>3. Setup</h1>
+
+  <h2>Microphone</h2>
+  <p>Chrome will ask whether this page may use the microphone. Choose <strong>Allow</strong>.
+    Use the MacBook's built-in microphone, the same one for every typer.</p>
+  <div class="row">
+    <button id="micAllow" class="primary">Allow microphone</button>
+    <select id="micSelect" hidden></select>
+  </div>
+  <p id="micStatus" class="muted"></p>
+  <ul id="micWarnings" class="warnings"></ul>
+
+  <div class="reminders">
+    <h2>Before you start</h2>
+    <ul>
+      <li><strong>Mic Mode: Standard.</strong> While this page uses the microphone, open Control Center (top right of the
+        screen), click <em>Mic Mode</em> and choose <strong>Standard</strong>, not Voice Isolation or Wide Spectrum.</li>
+      <li><strong>Silence notifications:</strong> turn on Do Not Disturb (Control Center → Focus).</li>
+      <li><strong>Quiet room:</strong> switch off fans and air conditioning, close windows.</li>
+      <li>Keep the laptop where it is for the whole session and keep your hands off the trackpad during a take.</li>
+    </ul>
+  </div>
+
+  <h2>Recording place <span id="folderInfoNote" class="muted"></span></h2>
+  <div class="grid">
+    <label for="macModel">MacBook model</label><input id="macModel" type="text" placeholder="e.g. MacBook Pro 14-inch, M3, 2023">
+    <label for="room">Room</label><input id="room" type="text" placeholder="e.g. Lab 3, Building 216">
+    <label for="position">Laptop position</label><input id="position" type="text" placeholder="e.g. on the desk, 20 cm from the edge, lid at 110°">
+  </div>
+
+  <h2>Protocol <span id="settingsNote" class="muted"></span></h2>
+  <div class="grid">
+    <label for="setPresses">Presses per take</label><input id="setPresses" type="number" min="5" max="50" step="1">
+    <label for="setPre">Countdown before START (s)</label><input id="setPre" type="number" min="2" max="10" step="0.1">
+    <label for="setPost">Silence after the last press (s)</label><input id="setPost" type="number" min="1" max="10" step="0.1">
+  </div>
+  <p id="settingsSummary" class="muted"></p>
+  <p id="setupError" class="error" hidden></p>
+  <button id="startRecording" class="primary big" disabled>Start recording</button>
+</section>
+
+<!-- 4–7. Record -->
+<section id="screen-record" hidden>
+  <div class="record-top">
+    <div id="recProgress" class="muted"></div>
+    <button id="stopNow" class="danger" tabindex="-1">Stop for now</button>
+  </div>
+  <div id="keyName" class="key-name"></div>
+  <div class="record-middle">
+    <div id="phase" class="phase"></div>
+    <div class="ring-box">
+      <svg id="ring" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="52" class="ring-bg"/>
+        <circle id="ringFg" cx="60" cy="60" r="52" class="ring-fg" transform="rotate(-90 60 60)"/>
+      </svg>
+      <div id="ringText" class="ring-text"></div>
+    </div>
+  </div>
+  <div id="recMessage" class="rec-message"></div>
+  <div id="keyboard" class="keyboard" aria-hidden="true"></div>
+  <div id="focusOverlay" class="overlay" hidden><div>Click anywhere on this page to continue.</div></div>
+</section>
+
+<section id="screen-stopped" class="card" hidden>
+  <h1>Stopped</h1>
+  <p>Your finished keys are saved. The unfinished take, if any, was discarded.</p>
+  <p id="stoppedProgress"></p>
+  <button id="continueRec" class="primary">Continue recording</button>
+  <button id="stoppedReview">Review takes</button>
+  <button id="switchTyper">Switch typer</button>
+</section>
+
+<section id="screen-break" class="card" hidden>
+  <h1>Time for a short break</h1>
+  <p>You have recorded for about 15 minutes. Stretch your hands and rest for a few minutes.</p>
+  <button id="breakContinue" class="primary">Continue recording</button>
+  <button id="breakStop">Stop for now</button>
+</section>
+
+<!-- N2 -->
+<section id="screen-reconnect" class="card" hidden>
+  <h1>The folder cannot be reached</h1>
+  <p>The last take is kept safely in the browser and has not been lost. Reconnect the drive, then click
+    <strong>Reconnect folder</strong>. If that does not work, click <strong>Choose folder again</strong> and pick the same folder.</p>
+  <p id="reconnectDetail" class="muted"></p>
+  <button id="reconnect" class="primary">Reconnect folder</button>
+  <button id="reconnectChoose">Choose folder again</button>
+  <p id="reconnectError" class="error" hidden></p>
+</section>
+
+<section id="screen-review" class="card wide" hidden>
+  <h1>Review takes</h1>
+  <p class="muted">Play any take. <strong>Re-record</strong> marks a key to be recorded again: its current files stay until the new take
+    is accepted, then the old full recording is moved to <code>rejected/</code>.</p>
+  <audio id="player" controls></audio>
+  <table id="reviewTable"><thead><tr><th>Key</th><th>Take</th><th>Status</th><th>Notes</th><th>Clips to review</th><th></th></tr></thead><tbody></tbody></table>
+  <button id="reviewBack" class="primary">Back</button>
+</section>
+
+<section id="screen-finished" class="card" hidden>
+  <h1>Recording complete</h1>
+  <p>Thank you! All keys are recorded.</p>
+  <ul id="summary"></ul>
+  <button id="finishedReview">Review takes</button>
+  <button id="finishedSwitch">Next typer</button>
+</section>
+</main>
+</body>
+</html>
