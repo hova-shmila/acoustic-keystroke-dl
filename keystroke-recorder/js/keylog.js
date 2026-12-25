@@ -3,8 +3,10 @@
 // recorded sample).
 //
 // The typer presses at their own pace after START. The log counts the
-// presses and fails the take at once on a wrong key, an extra press, a press
-// well before START, or a long pause.
+// presses of the prompted key. Nothing the typer does fails the take: a wrong
+// key, an extra press or a press well before START is ignored (no clip) and
+// noted as a warning, and a long pause only shows a reminder (`idle`). Only the
+// caller fails a take (window lost focus, microphone lost).
 
 export class TakeKeyLog {
   /**
@@ -12,8 +14,8 @@ export class TakeKeyLog {
    * @param {string} o.targetCode KeyboardEvent.code of the prompted key
    * @param {number} o.planned number of presses
    * @param {number} o.startMs when START is shown (audio ms)
-   * @param {number} o.earlyToleranceMs a first press earlier than START minus this fails
-   * @param {number} o.idleTimeoutMs fail when no press comes for this long
+   * @param {number} o.earlyToleranceMs a press earlier than START minus this is ignored
+   * @param {number} o.idleTimeoutMs after this long without a press, `idle` is true (reminder)
    */
   constructor({ targetCode, planned, startMs, earlyToleranceMs, idleTimeoutMs }) {
     this.targetCode = targetCode;
@@ -21,8 +23,10 @@ export class TakeKeyLog {
     this.startMs = startMs;
     this.earlyToleranceMs = earlyToleranceMs;
     this.idleTimeoutMs = idleTimeoutMs;
-    this.presses = []; // {code, pressMs, releaseMs|null}
+    this.presses = []; // {code, pressMs, releaseMs|null}: the counted presses
+    this.ignored = []; // {code, pressMs, reason}: presses that give no clip
     this.failure = null;
+    this.idle = false;
   }
 
   get count() { return this.presses.length; }
@@ -31,7 +35,7 @@ export class TakeKeyLog {
 
   /**
    * @param {{type:'keydown'|'keyup', code:string, repeat?:boolean, audioMs:number}} ev
-   * @returns {string|null} a fail reason, or null
+   * @returns {string|null} a fail reason (only after fail()), or null
    */
   handle(ev) {
     if (this.failure) return this.failure;
@@ -47,7 +51,7 @@ export class TakeKeyLog {
     if (ev.type === 'keyup') {
       for (let i = this.presses.length - 1; i >= 0; i--) {
         const p = this.presses[i];
-        if (p.code === ev.code && p.releaseMs === null && !p.noRelease) {
+        if (p.releaseMs === null && !p.noRelease && p.code === ev.code) {
           p.releaseMs = ev.audioMs;
           break;
         }
@@ -56,31 +60,34 @@ export class TakeKeyLog {
     return null;
   }
 
-  // Called regularly with the current audio time: fails on a long pause.
+  // Called regularly with the current audio time: sets `idle` after a long
+  // pause (the page shows a reminder). Never fails the take.
   check(nowAudioMs) {
     if (this.failure) return this.failure;
-    if (this.presses.length >= this.planned) return null;
     const since = this.lastPressMs ?? this.startMs;
-    if (nowAudioMs > since + this.idleTimeoutMs) {
-      const s = Math.round(this.idleTimeoutMs / 1000);
-      return this.#fail(`No press for ${s} s (${this.presses.length} of ${this.planned} pressed).`);
-    }
+    this.idle = this.presses.length < this.planned && nowAudioMs > since + this.idleTimeoutMs;
     return null;
   }
 
   #press(code, audioMs, noRelease) {
-    const press = { code, pressMs: audioMs, releaseMs: null, noRelease };
-    this.presses.push(press);
-    const n = this.presses.length;
-    if (code !== this.targetCode) return this.#fail(`Wrong key pressed (${code}).`);
-    if (n > this.planned) return this.#fail(`Too many presses (more than ${this.planned}).`);
-    if (audioMs < this.startMs - this.earlyToleranceMs) return this.#fail('Pressed before START.');
+    let reason = null;
+    if (code !== this.targetCode) reason = 'wrong key';
+    else if (this.presses.length >= this.planned) reason = 'extra press';
+    else if (audioMs < this.startMs - this.earlyToleranceMs) reason = 'before START';
+    if (reason) { this.ignored.push({ code, pressMs: audioMs, reason }); return null; }
+    this.presses.push({ code, pressMs: audioMs, releaseMs: null, noRelease });
     return null;
   }
 
-  #fail(reason) {
-    this.failure = reason;
-    return reason;
+  // Ends the take with a reason (used by the caller only).
+  fail(reason) {
+    if (!this.failure) this.failure = reason;
+    return this.failure;
+  }
+
+  // Warnings for the ignored presses.
+  ignoredWarnings() {
+    return this.ignored.map((x) => `${x.reason} ignored (${x.code} at ${(x.pressMs / 1000).toFixed(2)} s)`);
   }
 
   // Warning: key held longer than the limit.

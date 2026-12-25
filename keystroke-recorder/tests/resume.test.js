@@ -23,7 +23,7 @@ async function goodTake(label, code, takeNumber, seed = 7) {
 async function failedTake(label, code, takeNumber) {
   const t = makeTake({ settings: S5, code, count: 2 });
   const r = evaluateTake({ label, code, takeNumber, startTime: 'x', settings: S5, sampleRate: t.sr,
-    samples: t.samples.slice(0, t.sr * 4), presses: t.presses, keyFailure: 'Wrong key pressed (KeyS).', droppedFrames: 0, wallMs: null, usualBgDb: null });
+    samples: t.samples.slice(0, t.sr * 4), presses: t.presses, keyFailure: 'The window lost focus.', droppedFrames: 0, wallMs: null, usualBgDb: null });
   r.checksum = await sha256Hex(r.rawBytes);
   return r;
 }

@@ -99,11 +99,13 @@ test('cutting: an unclear peak marks the clip for review instead of guessing', (
   assert.equal(analysis.presses[0].status, 'ok');
 });
 
-test('cutting: no sound at all fails; a weak press only warns', () => {
+test('cutting: no sound at all warns and marks every clip for review; a weak press only warns', () => {
   const silent = makeTake({ amp: 0, releaseAmp: 0 });
   const a = analyzeTake(silent.samples, silent.sr, silent.presses.map((p) => p.pressMs));
-  assert.ok(a.failures.length > 0);
-  assert.match(a.failures[0], /No press sound/);
+  assert.deepEqual(a.failures, []);
+  assert.ok(a.warnings.some((x) => /no press sound found/.test(x)), JSON.stringify(a.warnings));
+  assert.ok(a.presses.every((p) => p.status === 'review'));
+  assert.equal(cutTake(silent.samples, silent.sr, silent.presses.map((p) => p.pressMs), 'a').clips.length, 5);
 
   // Press 4 is quiet: about 6 dB above the background noise (0.001).
   const w = makeTake({ releaseAmp: 0, amp: 0 });
@@ -122,11 +124,17 @@ test('cutting: a loud noise during the countdown does not hide the presses (nois
   a.presses.forEach((p, i) => assert.near(p.peakIndex, t.truePeaks[i], 3, `press ${i + 1}`));
 });
 
-test('cutting: presses louder than steady room noise are found; a press lost in the noise fails', () => {
+test('cutting: presses louder than steady room noise are found; a press lost in the noise is marked for review', () => {
   const noisy = makeTake({ releaseAmp: 0, noise: 0.02, amp: 0.2 });
-  assert.deepEqual(analyzeTake(noisy.samples, noisy.sr, noisy.presses.map((p) => p.pressMs)).failures, []);
-  const lost = makeTake({ releaseAmp: 0, noise: 0.02, amp: 0 });
-  assert.ok(analyzeTake(lost.samples, lost.sr, lost.presses.map((p) => p.pressMs)).failures.length > 0);
+  const n = analyzeTake(noisy.samples, noisy.sr, noisy.presses.map((p) => p.pressMs));
+  assert.deepEqual(n.failures, []);
+  assert.ok(n.presses.every((p) => p.status === 'ok'));
+  const one = makeTake({ releaseAmp: 0, noise: 0.02, amp: 0 });
+  one.presses.forEach((p, i) => { if (i !== 2) burst(one.samples, one.sr, p.pressMs + 25, 0.3); });
+  const o = analyzeTake(one.samples, one.sr, one.presses.map((p) => p.pressMs));
+  assert.deepEqual(o.failures, []);
+  assert.equal(o.presses[2].status, 'review');
+  assert.ok(o.warnings.some((x) => /no sound for press 3/.test(x)), JSON.stringify(o.warnings));
 });
 
 test('cutting: a clip that runs past the end of the recording is padded and marked for review', () => {
