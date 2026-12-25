@@ -14,6 +14,9 @@ class CaptureProcessor extends AudioWorkletProcessor {
       if (m.cmd === 'start') {
         this.active = true; this.target = m.frames; this.got = 0; this.started = false;
         this.buf = new Float32Array(4096); this.fill = 0; this.missing = 0; this.lastFrame = null;
+      } else if (m.cmd === 'limit') {
+        // Stop after this many frames of audio (counted on the audio clock).
+        if (this.active) this.target = Math.max(this.got, Math.min(this.target, m.frames));
       } else if (m.cmd === 'stop') {
         if (this.active) { this.flush(); this.active = false; this.port.postMessage({ type: 'stopped', frames: this.got, missing: this.missing }); }
       }
@@ -89,8 +92,10 @@ export class Recorder {
   /**
    * Records up to `maxFrames` samples, until stop() is called. Returns a controller:
    *  started: Promise<{frame, perfAtStart}> (perf time of the first sample)
-   *  done: Promise<{samples, missing, wallMs, complete}>
-   *  stop(): ends the recording (keeps what was recorded)
+   *  done: Promise<{samples, missing, wallMs, complete, audioClock}> (audioClock:
+   *        key times were read on the audio clock)
+   *  stop(): ends the recording now (keeps what was recorded)
+   *  stopAfterMs(ms): ends the recording once it holds `ms` of audio
    *  audioMsAt(perf): converts a performance.now()/event.timeStamp to ms of audio
    */
   record(maxFrames) {
@@ -98,7 +103,8 @@ export class Recorder {
     const ctx = this.ctx;
     const sr = ctx.sampleRate;
     const chunks = [];
-    let perfStart = null, perfStartMsg = null;
+    let perfStart = null, perfStartMsg = null, startFrame = null;
+    let useAudioClock = null; // chosen at the first audioMsAt call
     let resolveStarted, resolveDone;
     const started = new Promise((r) => { resolveStarted = r; });
     const done = new Promise((r) => { resolveDone = r; });
@@ -113,7 +119,10 @@ export class Recorder {
       // Wall time between the "started" and the final message: both reach
       // this thread with about the same delay, so it matches the audio length
       // unless the audio was interrupted.
-      resolveDone({ samples, missing: m.missing, complete, wallMs: perfStartMsg === null ? null : perfDone - perfStartMsg });
+      resolveDone({
+        samples, missing: m.missing, complete, wallMs: perfStartMsg === null ? null : perfDone - perfStartMsg,
+        audioClock: useAudioClock === true,
+      });
     };
 
     port.onmessage = (e) => {
@@ -124,6 +133,7 @@ export class Recorder {
         // step back by that amount. A constant input delay remains; the
         // median press-to-sound delay removes it when cutting.
         perfStart = perfStartMsg - Math.max(0, ctx.currentTime - m.frame / sr) * 1000;
+        startFrame = m.frame;
         resolveStarted({ frame: m.frame, perfAtStart: perfStart });
       } else if (m.type === 'chunk') {
         chunks.push(m.data);
@@ -134,11 +144,28 @@ export class Recorder {
       }
     };
     port.postMessage({ cmd: 'start', frames: maxFrames });
+    // Times are read on the audio clock: getOutputTimestamp() pairs a moment
+    // of the audio clock with performance.now(), and is read at each call, so
+    // an audio clock that runs slower than the system clock (seen in Chrome on
+    // Windows) does not move the key times away from the sound. Without it,
+    // the time since the first sample on the system clock is used. Both carry
+    // a constant delay that the median press-to-sound delay removes.
+    const audioClockMs = (perf) => {
+      const ts = typeof ctx.getOutputTimestamp === 'function' ? ctx.getOutputTimestamp() : null;
+      if (!ts || !(ts.performanceTime > 0) || !Number.isFinite(ts.contextTime)) return null;
+      return (ts.contextTime + (perf - ts.performanceTime) / 1000 - startFrame / sr) * 1000;
+    };
     return {
       started,
       done,
       stop: () => port.postMessage({ cmd: 'stop' }),
-      audioMsAt: (perf) => (perfStart === null ? null : perf - perfStart),
+      stopAfterMs: (ms) => port.postMessage({ cmd: 'limit', frames: Math.ceil((ms * sr) / 1000) }),
+      audioMsAt: (perf) => {
+        if (perfStart === null) return null;
+        // One clock for the whole take, chosen at the first call.
+        if (useAudioClock === null) useAudioClock = audioClockMs(perf) !== null;
+        return (useAudioClock ? audioClockMs(perf) : null) ?? perf - perfStart;
+      },
     };
   }
 

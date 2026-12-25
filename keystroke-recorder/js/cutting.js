@@ -6,7 +6,8 @@
 //    within +-40 ms.
 // 3. Resample to 22,000 Hz, 16-bit, keep 5,000 samples before and 4,000 after.
 // 4. Exactly one clip per logged press, never one from sound alone.
-// 5. Unclear peak -> clip status "review".
+// 5. Unclear peak, no sound or distortion -> clip status "review" (the take
+//    is still kept: the typer never repeats a key for these).
 // 6. No normalisation, denoising or trimming.
 
 import { QUALITY, CLIP } from './protocol.js';
@@ -58,11 +59,9 @@ export function analyzeTake(samples, sr, pressMs, q = QUALITY) {
     return null;
   });
   const delays = onsets.map((o, i) => (o === null ? null : o - pressMs[i])).filter((d) => d !== null);
-  if (!delays.length) {
-    failures.push('No press sound found.');
-    return { failures, warnings, presses: [], delayMs: NaN, background: bg, onsets };
-  }
-  const delayMs = median(delays);
+  // No sound near any press: cut at the logged times; every clip gets "review".
+  if (!delays.length) warnings.push('no press sound found in the take');
+  const delayMs = delays.length ? median(delays) : 0;
 
   // Step 2: loudest point within +-40 ms of each corrected press.
   const half = msToIdx(q.peakSearchMs, sr);
@@ -87,7 +86,7 @@ export function analyzeTake(samples, sr, pressMs, q = QUALITY) {
   });
 
   presses.forEach((p) => {
-    if (p.reasons.includes('no sound')) failures.push(`No press sound found for press ${p.pressNumber}.`);
+    if (p.reasons.includes('no sound')) { if (delays.length) warnings.push(`no sound for press ${p.pressNumber}`); }
     else if (p.peakDb < q.weakPressDb) warnings.push(`weak press ${p.pressNumber} (${p.peakDb.toFixed(1)} dB)`);
   });
   return { failures, warnings, presses, delayMs, background: bg, onsets };
@@ -101,7 +100,12 @@ export function cutClips(samples, sr, presses) {
     const out = resampleRange(samples, sr, CLIP.sampleRate, start, CLIP.length);
     const firstIn = 0, lastIn = Math.floor(((samples.length - 1) * CLIP.sampleRate) / sr);
     const padded = start < firstIn || start + CLIP.length - 1 > lastIn;
-    return { pressNumber: p.pressNumber, samples: out, padded };
+    // Distortion: a sample at the clip level in the part of the take the clip covers.
+    const a = Math.max(0, Math.floor((start * sr) / CLIP.sampleRate));
+    const b = Math.min(samples.length, Math.ceil(((start + CLIP.length) * sr) / CLIP.sampleRate));
+    let distorted = false;
+    for (let i = a; i < b; i++) if (Math.abs(samples[i]) >= QUALITY.clipLevel) { distorted = true; break; }
+    return { pressNumber: p.pressNumber, samples: out, padded, distorted };
   });
 }
 
@@ -112,7 +116,8 @@ export function cutTake(samples, sr, pressMs, label, q = QUALITY) {
   if (analysis.failures.length) return { analysis, clips: [] };
   const clips = cutClips(samples, sr, analysis.presses).map((c, i) => {
     const p = analysis.presses[i];
-    if (c.padded && p.status === 'ok') { p.status = 'review'; p.reasons.push('clip runs past the recording'); }
+    if (c.padded) { p.status = 'review'; p.reasons.push('clip runs past the recording'); }
+    if (c.distorted) { p.status = 'review'; p.reasons.push('distortion'); }
     return {
       number: c.pressNumber,
       name: clipFileName(label, c.pressNumber),

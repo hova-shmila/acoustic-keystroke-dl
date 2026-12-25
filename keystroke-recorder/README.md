@@ -1,8 +1,9 @@
 # Keystroke recorder
 
 A static web page that guides a typer through recording each of the 63 keys
-(a 3-second countdown, then 15 presses at the typer's own pace, counted by the
-app). It saves labelled WAV files straight into a folder chosen by the user,
+(a 2-second countdown, then 15 presses at the typer's own pace, counted by the
+app). The typer records each key once: mistakes and quality problems are
+warnings for the team, never a reason to repeat a key. It saves labelled WAV files straight into a folder chosen by the user,
 for example on an external drive. Requirements:
 [requirements.md](requirements.md).
 
@@ -49,8 +50,10 @@ tests and shows `ALL PASSED` at the top. They cover:
 * **Resume logic:** next key from the folder contents, clips recreated from the
   full recording, re-recording, an unplugged drive, saves that are safe to
   repeat.
-* **Take checks:** press counting, wrong key, early press, 10-second pause, presses
-  too close together, distortion, dropped audio.
+* **Take checks:** press counting; wrong keys, extra and early presses ignored;
+  a reminder (not a failure) after a 10-second pause; presses too close
+  together, distortion, dropped audio and a different audio clock as warnings;
+  only an unfinished take fails.
 
 The folder tests use an in-memory stand-in for the folder API
 (`tests/fakefs.js`).
@@ -62,7 +65,7 @@ The folder tests use an in-memory stand-in for the folder API
 | `js/app.js` | Screens and the recording flow |
 | `js/keys.js` | The 63 keys, their `KeyboardEvent.code`, the keyboard picture |
 | `js/protocol.js` | Settings, limits, quality thresholds (tune these in the pilot) |
-| `js/keylog.js` | Key log of one take and its immediate failures |
+| `js/keylog.js` | Key log of one take: counted and ignored presses |
 | `js/take.js` | Quality checks for a finished take |
 | `js/cutting.js`, `js/dsp.js` | Cutting into clips, resampling |
 | `js/wav.js` | WAV encoding and decoding |

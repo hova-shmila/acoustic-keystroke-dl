@@ -1,19 +1,19 @@
 // Recording protocol, user settings and quality limits.
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 
 // A take: count down (recorded, silent), START, the typer presses the key
 // `presses` times at their own pace, STOP, a little more silence.
 export const DEFAULT_SETTINGS = Object.freeze({
   presses: 15,
-  preSilenceMs: 3000,   // the 3-2-1 countdown before START
-  postSilenceMs: 1000,  // recording continues this long after the last press
+  preSilenceMs: 2000,   // the 2-1 countdown before START
+  postSilenceMs: 500,   // recording continues this long after the last press (a clip needs ~0.3 s)
 });
 
 export const SETTING_LIMITS = Object.freeze({
   presses: { min: 5, max: 50, step: 1 },
   preSilenceMs: { min: 2000, max: 10000, step: 100 },
-  postSilenceMs: { min: 1000, max: 10000, step: 100 },
+  postSilenceMs: { min: 500, max: 10000, step: 100 },
 });
 
 // Only for the drive space estimate: a typical own-pace press.
@@ -21,18 +21,18 @@ export const ESTIMATED_PRESS_MS = 1000;
 
 // Starting values; tune them in the pilot.
 export const QUALITY = Object.freeze({
-  earlyToleranceMs: 500,    // fail: first press more than 0.5 s before START
-  idleTimeoutMs: 10000,     // fail: no press for 10 s after START or the last press
+  earlyToleranceMs: 500,    // a press more than 0.5 s before START is ignored (warning)
+  idleTimeoutMs: 10000,     // reminder on screen after 10 s without a press
   minGapMs: 409,            // warning: presses closer than one clip (9,000 samples at 22 kHz)
   lengthToleranceMs: 100,   // audio length vs wall clock
-  clipLevel: 0.99,          // any |sample| >= 99% of full scale fails
+  clipLevel: 0.99,          // any |sample| >= 99% of full scale: warning, clip marked review
   longHoldMs: 180,          // warning
   backgroundWarnDb: 6,      // warning: background louder than usual
   // Press levels are compared with the background's loud end (99.9th
   // percentile of |sample|), measured in the countdown and just before each
   // press (350 to 100 ms before it); the quieter of the two is used.
   weakPressDb: 10,          // warning: peak less than 10 dB above background
-  noSoundDb: 2,             // fail ("no press sound found"): peak less than 2 dB above background
+  noSoundDb: 2,             // clip marked review ("no sound"): peak less than 2 dB above background
   localBackgroundFromMs: 350,
   localBackgroundToMs: 100,
   onsetBeforeMs: 100,       // search for the first rise from press-100 ms ...

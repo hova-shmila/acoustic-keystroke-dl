@@ -27,16 +27,16 @@ The app supports desktop Chrome and Edge on macOS. Saving straight into a chosen
 
 ## Recording protocol
 
-Each typer records each of the 63 keys once, and then is finished. For each key, the typer presses it 15 times in a single recording, called a **take**. After a 3-second countdown the app shows START, and the typer presses normally and casually, at their own pace (the team explains the pace before the session). The app counts the presses and ends the take by itself after the last one.
+Each typer records each of the 63 keys once, and then is finished. For each key, the typer presses it 15 times in a single recording, called a **take**. After a 2-second countdown the app shows START, and the typer presses normally and casually, at their own pace (the team explains the pace before the session). The app counts the presses and ends the take by itself after the last one.
 
 | Setting | Default | User can change |
 | --- | --- | --- |
 | Presses per take | 15 | Yes, 5–50 |
-| Countdown before START (recorded, silent) | 3 s | Yes, minimum 2 s |
-| Silence after the last press | 1 s | Yes, minimum 1 s |
+| Countdown before START (recorded, silent) | 2 s | Yes, minimum 2 s |
+| Silence after the last press | 0.5 s | Yes, minimum 0.5 s (a clip needs about 0.3 s after the press) |
 | Key order | Fixed, in the order listed below | No |
 
-With the defaults and about one press per second, a take is about 19 s: 3 s countdown, 15 s of presses, 1 s after the last press. All 63 keys are about 20 minutes of recording, plus breaks and retakes. The result is 15 clips per key and 945 clips per typer.
+With the defaults and about one press per second, a take is about 17.5 s: 2 s countdown, 15 s of presses, 0.5 s after the last press. All 63 keys are about 18 minutes of recording, plus breaks. The result is 15 clips per key and 945 clips per typer.
 
 Settings lock once a dataset has its first accepted take, so all its files stay comparable.
 
@@ -59,10 +59,10 @@ This list is built into the app and cannot be changed by the user. The app goes 
 1. **Choose the folder.** This is the first thing the app asks. The folder can be on an external drive.
 2. **Insert your name.** The app then creates `folder/name/`. If that name already exists, show its progress (for example, 17 of 63 keys done) and ask whether to continue it or enter a different name.
 3. **Setup.** Allow the microphone and choose it. The first time a folder is used, also ask for the MacBook model, room and laptop position, and reuse them for every typer.
-4. **Get ready.** Show the next key and count down 3, 2, 1. Recording starts silently with the countdown, which gives the silence before the first press.
+4. **Get ready.** Show the next key and count down 2, 1. Recording starts silently with the countdown, which gives the silence before the first press.
 5. **START.** Show START. The typer presses the key 15 times at their own pace while the counter counts the presses.
-6. **STOP.** Show STOP right after the 15th press, record 1 more second, then check the take, save it and cut the 15 clips.
-7. **Next key.** Move on to the next key automatically. If the take failed, show the reason and repeat the same key instead.
+6. **STOP.** Show STOP right after the 15th press, record 0.5 s more (counted in audio samples), then check the take, save it and cut the 15 clips.
+7. **Next key.** Move on to the next key automatically. The typer records each key once: quality problems never make them repeat it (see Quality checks). Only a take that could not finish (window lost focus, microphone lost) is repeated, with a short friendly message.
 8. **Finished.** After all 63 keys, tell the typer the recording is complete and show a summary.
 
 A separate **Review** screen lists all takes, plays any of them, and lets the user mark one for re-recording.
@@ -72,6 +72,8 @@ A separate **Review** screen lists all takes, plays any of them, and lets the us
 - The key name in very large text, and its position highlighted on a keyboard picture.
 - The words **START** and **STOP**, large and in different colours.
 - A press counter: the presses counted so far (for example, 6 / 15) and a ring that fills up with each press. During the countdown the ring runs out at START.
+- Gentle hints under START: "A little slower, please" right after two presses closer than one clip, and "Keep going: press …" after 10 s without a press. Hints never stop the take.
+- After each key, only "<key> done." The warnings go to `takes.csv` and the Review screen, not to the typer.
 - Overall progress: keys finished out of 63.
 - A **Stop for now** button that works at any moment with the mouse or trackpad. No keyboard shortcuts, because every key may be a key being recorded.
 
@@ -157,22 +159,26 @@ The app does not split the data into training, validation and test sets.
 
 ## Quality checks and cutting
 
-A take is accepted only when the key log shows exactly the planned number of presses, all of the correct key.
+The typer goes through all 63 keys once, so no quality check makes them repeat a key. A take fails only when it could not finish: the window lost focus or the page was hidden (R11), the microphone was lost, or the recording reached its maximum length. Everything else is a warning in `takes.csv`, and doubtful clips get status `review` in `presses.csv`, to check later on the Review screen.
 
 | Check | Rule | Result |
 | --- | --- | --- |
-| Press count | Exactly 15 (or the number set) | Fail |
-| Wrong key | Any press of another key | Fail |
-| Early press | First press more than 0.5 s before START | Fail |
-| Pause | No press for 10 s after START or after the previous press | Fail |
-| Fast presses | Two presses closer than one clip (0.41 s), so their clips overlap | Warning |
-| Missing audio | Any dropped audio, length wrong by more than 0.1 s, or no press sound found | Fail |
-| Distortion | Any sample at 99% of maximum level or higher | Fail |
+| Press count | The take ends after 15 (or the number set) presses of the correct key | Counted |
+| Wrong key | A press of another key | Ignored (no clip), warning |
+| Extra press | A press after the 15th, before the recording stops | Ignored, warning |
+| Early press | A press more than 0.5 s before START | Ignored, warning |
+| Pause | No press for 10 s after START or after the previous press | Reminder on screen |
+| Fast presses | Two presses closer than one clip (0.41 s), so their clips overlap | Warning, hint on screen |
+| Missing audio | Dropped audio, length or audio clock off by more than 0.1 s | Warning |
+| No press sound | Sound peak less than 2 dB above background | Warning, clip `review` |
+| Distortion | Any sample at 99% of maximum level or higher | Warning, the clips that contain it `review` |
 | Long hold | Key held for more than 0.18 s | Warning |
 | Background | Silence before the first press is more than 6 dB louder than the typer’s usual level in earlier takes | Warning |
 | Weak press | Sound peak less than 10 dB above background | Warning |
 
-The hold, background and weak-press limits are starting values. Tune them in the pilot. On a wrong key or missed press, stop the take at once so the user does not finish a failed recording.
+The hold, background and weak-press limits are starting values. Tune them in the pilot.
+
+**Timing.** Key times are read on the audio clock (`AudioContext.getOutputTimestamp()`), not the computer clock, and the recording stops after a number of audio samples. In Chrome on Windows the audio clock was seen running up to 5% slower than the computer clock, which moved the key times up to 0.85 s away from their sounds within one take.
 
 ### Cutting into clips
 
@@ -207,7 +213,7 @@ The app is ready when all of these pass on the actual recording computer.
 
 1. One typer recording all 63 keys produces 63 accepted takes and 945 clips, with every label matching the key log.
 2. Every clip is 9,000 samples long, and no two clips come from the same press.
-3. A take with 14 presses, 16 presses or one wrong key is rejected each time.
+3. A wrong key, an extra press or a press before START gives no clip and does not stop the take; each one is listed in the take's warnings.
 4. All 63 keys, including Esc, Tab, Caps Lock and both Cmd keys, can be recorded without leaving the page, moving focus or triggering a button.
 5. Labels are correct with the English layouts active.
 6. After each accepted take, the raw file and 15 clips are saved, each in the typer’s folder, with the paths shown in Files and labels.

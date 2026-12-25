@@ -17,17 +17,17 @@ const press = (log, ms, code = 'KeyA', holdMs = 80) => {
 // Presses at an uneven own pace after START.
 const ownPace = (n, start = 3000) => Array.from({ length: n }, (_, i) => start + 350 + i * 700 + (i % 3) * 120);
 
-test('protocol: 3 s countdown, own pace, settings limits', () => {
+test('protocol: 2 s countdown, own pace, 0.5 s after the last press, settings limits', () => {
   assert.equal(DEFAULT_SETTINGS.presses, 15);
-  assert.equal(DEFAULT_SETTINGS.preSilenceMs, 3000);
-  assert.equal(DEFAULT_SETTINGS.postSilenceMs, 1000);
-  assert.equal(estimatedTakeMs(DEFAULT_SETTINGS), 19000);
+  assert.equal(DEFAULT_SETTINGS.preSilenceMs, 2000);
+  assert.equal(DEFAULT_SETTINGS.postSilenceMs, 500);
+  assert.equal(estimatedTakeMs(DEFAULT_SETTINGS), 17500);
   assert.ok(maxTakeMs(DEFAULT_SETTINGS) > DEFAULT_SETTINGS.preSilenceMs + 15 * QUALITY.idleTimeoutMs);
   assert.ok(validateSettings(DEFAULT_SETTINGS).ok);
   assert.ok(!validateSettings({ ...DEFAULT_SETTINGS, presses: 4 }).ok);
   assert.ok(!validateSettings({ ...DEFAULT_SETTINGS, presses: 51 }).ok);
   assert.ok(!validateSettings({ ...DEFAULT_SETTINGS, preSilenceMs: 1900 }).ok);
-  assert.ok(!validateSettings({ ...DEFAULT_SETTINGS, postSilenceMs: 900 }).ok);
+  assert.ok(!validateSettings({ ...DEFAULT_SETTINGS, postSilenceMs: 400 }).ok);
 });
 
 test('key log: presses at the typer\'s own pace are counted and complete the take', () => {
@@ -48,40 +48,67 @@ test('key log: fast and slow presses are both fine', () => {
   assert.ok(slow.complete);
 });
 
-test('key log: a wrong key fails at once', () => {
+test('key log: a wrong key is ignored and noted; the take goes on', () => {
   const log = newLog();
   press(log, 3300);
-  assert.match(press(log, 3900, 'KeyS'), /Wrong key/);
-  assert.ok(!log.complete);
+  assert.equal(press(log, 3900, 'KeyS'), null);
+  assert.equal(log.count, 1);
+  assert.equal(log.failure, null);
+  ownPace(4, 4000).forEach((t) => press(log, t));
+  assert.ok(log.complete);
+  assert.deepEqual(log.ignored.map((x) => x.reason), ['wrong key']);
+  assert.match(log.ignoredWarnings()[0], /wrong key ignored \(KeyS at 3\.90 s\)/);
+  // The release of the wrong key does not end a counted press.
+  assert.equal(log.presses[0].releaseMs, 3380);
 });
 
-test('key log: an extra press fails; too few presses fail after the pause limit', () => {
+test('key log: an extra press is ignored; a long pause shows a reminder and never fails', () => {
   const s = { ...DEFAULT_SETTINGS };
   const times = ownPace(15);
   const more = newLog(s);
   times.forEach((t) => press(more, t));
   assert.ok(more.complete);
-  assert.equal(more.check(times[14] + 60000), null, 'no pause failure once complete');
-  assert.match(press(more, times[14] + 300), /Too many presses/);
+  assert.equal(press(more, times[14] + 300), null);
+  assert.ok(more.complete);
+  assert.equal(more.count, 15);
+  assert.deepEqual(more.ignored.map((x) => x.reason), ['extra press']);
 
   const fewer = newLog(s);
   times.slice(0, 14).forEach((t) => press(fewer, t));
   assert.equal(fewer.check(times[13] + QUALITY.idleTimeoutMs - 1), null);
-  assert.match(fewer.check(times[13] + QUALITY.idleTimeoutMs + 1), /No press for 10 s \(14 of 15 pressed\)/);
+  assert.ok(!fewer.idle);
+  assert.equal(fewer.check(times[13] + QUALITY.idleTimeoutMs + 1), null);
+  assert.ok(fewer.idle, 'reminder after the pause limit');
+  assert.equal(fewer.failure, null);
+  press(fewer, times[13] + 30000);
+  fewer.check(times[13] + 30001);
+  assert.ok(fewer.complete);
+  assert.ok(!fewer.idle);
 });
 
-test('key log: no press at all after START fails after the pause limit', () => {
+test('key log: no press at all after START only shows a reminder', () => {
   const log = newLog();
-  assert.equal(log.check(3000 + QUALITY.idleTimeoutMs), null);
-  assert.match(log.check(3000 + QUALITY.idleTimeoutMs + 1), /No press for 10 s \(0 of 5 pressed\)/);
+  assert.equal(log.check(3000 + QUALITY.idleTimeoutMs + 1), null);
+  assert.ok(log.idle);
+  assert.equal(log.failure, null);
 });
 
-test('key log: pressing during the countdown fails; just before START is accepted', () => {
+test('key log: a press during the countdown is ignored; just before START counts', () => {
   const early = newLog();
-  assert.match(press(early, 3000 - 501), /before START/);
+  assert.equal(press(early, 3000 - 501), null);
+  assert.equal(early.count, 0);
+  assert.deepEqual(early.ignored.map((x) => x.reason), ['before START']);
   const ok = newLog();
   assert.equal(press(ok, 3000 - 400), null);
   assert.equal(ok.count, 1);
+});
+
+test('key log: only fail() ends a take (window lost focus, microphone lost)', () => {
+  const log = newLog();
+  press(log, 3300);
+  assert.match(log.fail('The window lost focus.'), /focus/);
+  assert.ok(!log.complete);
+  assert.match(log.handle({ type: 'keydown', code: 'KeyA', audioMs: 3900 }), /focus/);
 });
 
 test('key log: auto-repeat is ignored', () => {
@@ -127,7 +154,7 @@ test('take: a good own-pace take is accepted with one 9000-sample clip per press
   assert.deepEqual(r.warnings, []);
 });
 
-test('take: 14 or 16 presses, or one wrong key, are rejected every time', () => {
+test('take: a press log that does not match the plan is not saved (the key log never makes one)', () => {
   const t = makeTake({ settings: S5 });
   assert.equal(evaluateTake(evalArgs(t, { presses: t.presses.slice(0, 4) })).status, 'failed');
   const extra = [...t.presses, { ...t.presses[4], pressMs: t.presses[4].pressMs + 400 }];
@@ -139,15 +166,41 @@ test('take: 14 or 16 presses, or one wrong key, are rejected every time', () => 
   assert.equal(w.pressRows[2].clip_status, 'wrong key KeyS');
 });
 
-test('take: distortion, dropped audio, a recording that ended early and interrupted audio fail', () => {
+test('take: distortion, dropped audio, an early end and a clock difference only warn; the take is kept', () => {
   const t = makeTake({ settings: S5 });
-  const loud = t.samples.slice(); loud[100000] = 0.995;
-  assert.match(evaluateTake(evalArgs(t, { samples: loud })).failReason, /Distortion/);
-  assert.match(evaluateTake(evalArgs(t, { droppedFrames: 128 })).failReason, /Audio dropped/);
+  const warned = (extra, re) => {
+    const r = evaluateTake(evalArgs(t, extra));
+    assert.equal(r.status, 'accepted', r.failReason);
+    assert.equal(r.clips.length, 5);
+    assert.ok(r.warnings.some((w) => re.test(w)), r.warnings.join());
+    return r;
+  };
+  const loud = t.samples.slice();
+  const p3 = t.truePeaks[2]; // sample index of press 3's peak
+  loud[p3 + 200] = 0.995;
+  const d = warned({ samples: loud }, /distortion/);
+  assert.equal(d.clips[2].status, 'review', 'the distorted clip is marked for review');
+  assert.equal(d.clips[0].status, 'ok');
+  warned({ droppedFrames: 128 }, /audio dropped/);
   const short = t.samples.slice(0, t.samples.length - 9600);
-  assert.match(evaluateTake(evalArgs(t, { samples: short, wallMs: (short.length * 1000) / t.sr })).failReason, /too early/);
-  assert.match(evaluateTake(evalArgs(t, { wallMs: t.wallMs + 400 })).failReason, /interrupted/);
-  assert.equal(evaluateTake(evalArgs(t, { wallMs: t.wallMs + 40 })).status, 'accepted');
+  warned({ samples: short, wallMs: (short.length * 1000) / t.sr }, /ended 0\.20 s early/);
+  warned({ wallMs: t.wallMs + 400, audioClock: true }, /audio clock and computer clock differ by 0\.40 s/);
+  warned({ wallMs: t.wallMs + 400 }, /key times may not match/);
+  assert.deepEqual(evaluateTake(evalArgs(t, { wallMs: t.wallMs + 40 })).warnings, []);
+});
+
+test('take: ignored presses from the key log are kept as warnings', () => {
+  const t = makeTake({ settings: S5 });
+  const r = evaluateTake(evalArgs(t, { keyWarnings: ['wrong key ignored (KeyS at 3.90 s)'] }));
+  assert.equal(r.status, 'accepted');
+  assert.deepEqual(r.warnings, ['wrong key ignored (KeyS at 3.90 s)']);
+});
+
+test('take: only a take that did not finish fails (window lost focus)', () => {
+  const t = makeTake({ settings: S5 });
+  const r = evaluateTake(evalArgs(t, { keyFailure: 'The window lost focus.' }));
+  assert.equal(r.status, 'failed');
+  assert.equal(r.clips.length, 0);
 });
 
 test('take: long hold, loud background and presses closer than one clip are warnings, not failures', () => {

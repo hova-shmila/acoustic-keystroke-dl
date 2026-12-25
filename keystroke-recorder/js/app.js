@@ -447,13 +447,14 @@ async function runLoop() {
       }
       setPhase('', 'Saving…');
       if (!await saveTake(take)) return;
+      // The typer only sees that the key is done; warnings and clips to
+      // review are in takes.csv / presses.csv and on the review screen.
       if (take.status === 'accepted') {
-        const extra = [take.warnings.length ? `Warnings: ${take.warnings.join(', ')}.` : '', take.reviewClips ? `${take.reviewClips} clip(s) marked for review.` : ''].filter(Boolean).join(' ');
-        message(`"${key.label}" saved. ${extra}`, 'ok');
-        await sleep(extra ? 2500 : 1200);
+        message(`"${key.label}" done.`, 'ok');
+        await sleep(900);
       } else {
-        message(`Take failed: ${take.failReason} The same key will be recorded again.`, 'fail');
-        await sleep(3500);
+        message(`${take.failReason} Let's do "${key.label}" once more.`, 'fail');
+        await sleep(2500);
       }
     }
     showStopped();
@@ -572,7 +573,7 @@ async function performTake(key) {
     targetCode: key.code, planned: n, startMs,
     earlyToleranceMs: QUALITY.earlyToleranceMs, idleTimeoutMs: QUALITY.idleTimeoutMs,
   });
-  let started = false, ended = false;
+  let started = false, ended = false, stopAsked = false;
   const early = [];
   let raf = 0;
 
@@ -618,12 +619,21 @@ async function performTake(key) {
         setPhase(String(Math.max(1, Math.ceil((startMs - t) / 1000))), 'Get ready', 'count');
         setRing((startMs - t) / startMs, '');
       } else if (!log.complete) {
-        setPhase('START', `Press "${key.label}" ${n} times, at your own pace`, 'start');
+        // Hints only; nothing here fails the take.
+        const p = log.presses;
+        const tooFast = count >= 2 && p[count - 1].pressMs - p[count - 2].pressMs < QUALITY.minGapMs
+          && t - p[count - 1].pressMs < 1500;
+        const hint = log.idle ? `Keep going: press "${key.label}" (${count} of ${n} done)`
+          : tooFast ? `A little slower, please: about one press per second`
+            : `Press "${key.label}" ${n} times, at your own pace`;
+        setPhase('START', hint, 'start');
         setRing(count / n, `${count} / ${n}`);
       } else {
         setPhase('STOP', 'Keep still…', 'stop');
         setRing(1, `${n} / ${n}`);
-        if (t >= log.lastPressMs + s.postSilenceMs) { end(); return; }
+        // Stop once the audio holds the silence after the last press: counted
+        // in samples, so the recording is never shorter than required.
+        if (!stopAsked) { stopAsked = true; rec.stopAfterMs(log.lastPressMs + s.postSilenceMs); }
       }
     }
     raf = requestAnimationFrame(draw);
@@ -645,8 +655,8 @@ async function performTake(key) {
   await sleep(20);
   return evaluateTake({
     label: key.label, code: key.code, takeNumber, startTime, settings: s, sampleRate: sr,
-    samples: result.samples, presses: log.presses, keyFailure: log.failure,
-    droppedFrames: result.missing, wallMs: result.wallMs,
+    samples: result.samples, presses: log.presses, keyFailure: log.failure, keyWarnings: log.ignoredWarnings(),
+    droppedFrames: result.missing, wallMs: result.wallMs, audioClock: result.audioClock,
     usualBgDb: S.data.usualBackgroundDb(),
   });
 }
