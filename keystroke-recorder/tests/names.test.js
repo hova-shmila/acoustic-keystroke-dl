@@ -50,19 +50,19 @@ test('clip numbers are parsed only from exact clip names of that key', () => {
   assert.equal(parseClipNumber('lshift_3.wav', 'lshift'), 3);
 });
 
-test('all 945 clip names and 63 raw names are unique and portable (macOS, Windows, exFAT)', () => {
+test('all 630 clip names and 63 raw names are unique and portable (macOS, Windows, exFAT)', () => {
   const names = new Set();
   for (const k of KEYS) {
     assert.ok(isPortableFileName(k.label), k.label);
     assert.ok(isPortableFileName(rawFileName(k.label)));
-    for (let i = 1; i <= 15; i++) {
+    for (let i = 1; i <= 10; i++) {
       const n = clipFileName(k.label, i);
       assert.ok(isPortableFileName(n), n);
       assert.equal(parseClipNumber(n, k.label), i);
       names.add(n.toLowerCase());
     }
   }
-  assert.equal(names.size, 945);
+  assert.equal(names.size, 630);
 });
 
 test('typer names: English', () => {

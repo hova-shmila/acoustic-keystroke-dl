@@ -1,7 +1,7 @@
 # Keystroke recorder
 
 A static web page that guides a typer through recording each of the 63 keys
-(a 2-second countdown, then 15 presses at the typer's own pace, counted by the
+(a 2-second countdown, then 10 presses at the typer's own pace, counted by the
 app). The typer records each key once: mistakes and quality problems are
 warnings for the team, never a reason to repeat a key. It saves labelled WAV files straight into a folder chosen by the user,
 for example on an external drive. Requirements:
