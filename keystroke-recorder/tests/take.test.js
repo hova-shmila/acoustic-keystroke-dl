@@ -18,11 +18,11 @@ const press = (log, ms, code = 'KeyA', holdMs = 80) => {
 const ownPace = (n, start = 3000) => Array.from({ length: n }, (_, i) => start + 350 + i * 700 + (i % 3) * 120);
 
 test('protocol: 2 s countdown, own pace, 0.5 s after the last press, settings limits', () => {
-  assert.equal(DEFAULT_SETTINGS.presses, 15);
+  assert.equal(DEFAULT_SETTINGS.presses, 10);
   assert.equal(DEFAULT_SETTINGS.preSilenceMs, 2000);
   assert.equal(DEFAULT_SETTINGS.postSilenceMs, 500);
-  assert.equal(estimatedTakeMs(DEFAULT_SETTINGS), 17500);
-  assert.ok(maxTakeMs(DEFAULT_SETTINGS) > DEFAULT_SETTINGS.preSilenceMs + 15 * QUALITY.idleTimeoutMs);
+  assert.equal(estimatedTakeMs(DEFAULT_SETTINGS), 12500);
+  assert.ok(maxTakeMs(DEFAULT_SETTINGS) > DEFAULT_SETTINGS.preSilenceMs + 10 * QUALITY.idleTimeoutMs);
   assert.ok(validateSettings(DEFAULT_SETTINGS).ok);
   assert.ok(!validateSettings({ ...DEFAULT_SETTINGS, presses: 4 }).ok);
   assert.ok(!validateSettings({ ...DEFAULT_SETTINGS, presses: 51 }).ok);
@@ -64,24 +64,24 @@ test('key log: a wrong key is ignored and noted; the take goes on', () => {
 
 test('key log: an extra press is ignored; a long pause shows a reminder and never fails', () => {
   const s = { ...DEFAULT_SETTINGS };
-  const times = ownPace(15);
+  const times = ownPace(10);
   const more = newLog(s);
   times.forEach((t) => press(more, t));
   assert.ok(more.complete);
-  assert.equal(press(more, times[14] + 300), null);
+  assert.equal(press(more, times[9] + 300), null);
   assert.ok(more.complete);
-  assert.equal(more.count, 15);
+  assert.equal(more.count, 10);
   assert.deepEqual(more.ignored.map((x) => x.reason), ['extra press']);
 
   const fewer = newLog(s);
-  times.slice(0, 14).forEach((t) => press(fewer, t));
-  assert.equal(fewer.check(times[13] + QUALITY.idleTimeoutMs - 1), null);
+  times.slice(0, 9).forEach((t) => press(fewer, t));
+  assert.equal(fewer.check(times[8] + QUALITY.idleTimeoutMs - 1), null);
   assert.ok(!fewer.idle);
-  assert.equal(fewer.check(times[13] + QUALITY.idleTimeoutMs + 1), null);
+  assert.equal(fewer.check(times[8] + QUALITY.idleTimeoutMs + 1), null);
   assert.ok(fewer.idle, 'reminder after the pause limit');
   assert.equal(fewer.failure, null);
-  press(fewer, times[13] + 30000);
-  fewer.check(times[13] + 30001);
+  press(fewer, times[8] + 30000);
+  fewer.check(times[8] + 30001);
   assert.ok(fewer.complete);
   assert.ok(!fewer.idle);
 });

@@ -5,7 +5,7 @@ export const APP_VERSION = '1.2.0';
 // A take: count down (recorded, silent), START, the typer presses the key
 // `presses` times at their own pace, STOP, a little more silence.
 export const DEFAULT_SETTINGS = Object.freeze({
-  presses: 15,
+  presses: 10,
   preSilenceMs: 2000,   // the 2-1 countdown before START
   postSilenceMs: 500,   // recording continues this long after the last press (a clip needs ~0.3 s)
 });

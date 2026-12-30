@@ -6,7 +6,7 @@ Dec 23, 2026 · @alma
 
 Build a web app that opens in the browser on a MacBook, with nothing to install. It shows a person which key to press and when, records the sound, and saves correctly labelled audio to a folder they choose. It will be used for every recording session of a clean (quiet room) keystroke dataset.
 
-The method follows the Clean set of the R-ASCA dataset ([code and clips](https://github.com/przybytniowskaj/KeystrokeDetection)): one recording per key, 15 presses each. The app also logs every real key press, because that dataset’s sound-only cutting appears to have split some presses into two clips.
+The method follows the Clean set of the R-ASCA dataset ([code and clips](https://github.com/przybytniowskaj/KeystrokeDetection)): one recording per key, but with 10 presses each instead of their 15. The app also logs every real key press, because that dataset’s sound-only cutting appears to have split some presses into two clips.
 
 **In the first version:** guided recording, automatic labels, quality checks, retakes, resume, cutting into single-keystroke clips, and a label table.
 
@@ -27,16 +27,16 @@ The app supports desktop Chrome and Edge on macOS. Saving straight into a chosen
 
 ## Recording protocol
 
-Each typer records each of the 63 keys once, and then is finished. For each key, the typer presses it 15 times in a single recording, called a **take**. After a 2-second countdown the app shows START, and the typer presses normally and casually, at their own pace (the team explains the pace before the session). The app counts the presses and ends the take by itself after the last one.
+Each typer records each of the 63 keys once, and then is finished. For each key, the typer presses it 10 times in a single recording, called a **take**. After a 2-second countdown the app shows START, and the typer presses normally and casually, at their own pace (the team explains the pace before the session). The app counts the presses and ends the take by itself after the last one.
 
 | Setting | Default | User can change |
 | --- | --- | --- |
-| Presses per take | 15 | Yes, 5–50 |
+| Presses per take | 10 | Yes, 5–50 |
 | Countdown before START (recorded, silent) | 2 s | Yes, minimum 2 s |
 | Silence after the last press | 0.5 s | Yes, minimum 0.5 s (a clip needs about 0.3 s after the press) |
 | Key order | Fixed, in the order listed below | No |
 
-With the defaults and about one press per second, a take is about 17.5 s: 2 s countdown, 15 s of presses, 0.5 s after the last press. All 63 keys are about 18 minutes of recording, plus breaks. The result is 15 clips per key and 945 clips per typer.
+With the defaults and about one press per second, a take is about 12.5 s: 2 s countdown, 10 s of presses, 0.5 s after the last press. All 63 keys are about 13 minutes of recording, plus breaks. The result is 10 clips per key and 630 clips per typer.
 
 Settings lock once a dataset has its first accepted take, so all its files stay comparable.
 
@@ -60,8 +60,8 @@ This list is built into the app and cannot be changed by the user. The app goes 
 2. **Insert your name.** The app then creates `folder/name/`. If that name already exists, show its progress (for example, 17 of 63 keys done) and ask whether to continue it or enter a different name.
 3. **Setup.** Allow the microphone and choose it. The first time a folder is used, also ask for the MacBook model, room and laptop position, and reuse them for every typer.
 4. **Get ready.** Show the next key and count down 2, 1. Recording starts silently with the countdown, which gives the silence before the first press.
-5. **START.** Show START. The typer presses the key 15 times at their own pace while the counter counts the presses.
-6. **STOP.** Show STOP right after the 15th press, record 0.5 s more (counted in audio samples), then check the take, save it and cut the 15 clips.
+5. **START.** Show START. The typer presses the key 10 times at their own pace while the counter counts the presses.
+6. **STOP.** Show STOP right after the 10th press, record 0.5 s more (counted in audio samples), then check the take, save it and cut the 10 clips.
 7. **Next key.** Move on to the next key automatically. The typer records each key once: quality problems never make them repeat it (see Quality checks). Only a take that could not finish (window lost focus, microphone lost) is repeated, with a short friendly message.
 8. **Finished.** After all 63 keys, tell the typer the recording is complete and show a summary.
 
@@ -71,7 +71,7 @@ A separate **Review** screen lists all takes, plays any of them, and lets the us
 
 - The key name in very large text, and its position highlighted on a keyboard picture.
 - The words **START** and **STOP**, large and in different colours.
-- A press counter: the presses counted so far (for example, 6 / 15) and a ring that fills up with each press. During the countdown the ring runs out at START.
+- A press counter: the presses counted so far (for example, 6 / 10) and a ring that fills up with each press. During the countdown the ring runs out at START.
 - Gentle hints under START: "A little slower, please" right after two presses closer than one clip, and "Keep going: press …" after 10 s without a press. Hints never stop the take.
 - After each key, only "<key> done." The warnings go to `takes.csv` and the Review screen, not to the typer.
 - Overall progress: keys finished out of 63.
@@ -86,7 +86,7 @@ The typer can stop at any time, including in the middle of a key. Finished keys 
 Before every key, the app reads the typer’s folder and works out what to record next:
 
 1. Look at the key folders that already exist and count the clips in each.
-2. A key is done when its folder holds all 15 clips.
+2. A key is done when its folder holds all 10 clips.
 3. The next key is the first one in the list that is not done.
 4. A folder name alone does not mean the key is done. If clips are missing, recreate them from the full recording. If there is no full recording, record the key again.
 
@@ -153,7 +153,7 @@ ChosenFolder/
 
 This is a new, standalone dataset. It follows the R-ASCA recording method but contains no R-ASCA recordings and will not be merged with them.
 
-Clips are numbered 1 to 15 in the order they were pressed. Clips from a replaced take are replaced under the same numbers. Times in the CSV files are in milliseconds from the start of the raw recording.
+Clips are numbered 1 to 10 in the order they were pressed. Clips from a replaced take are replaced under the same numbers. Times in the CSV files are in milliseconds from the start of the raw recording.
 
 The app does not split the data into training, validation and test sets.
 
@@ -163,7 +163,7 @@ The typer goes through all 63 keys once, so no quality check makes them repeat a
 
 | Check | Rule | Result |
 | --- | --- | --- |
-| Press count | The take ends after 15 (or the number set) presses of the correct key | Counted |
+| Press count | The take ends after 10 (or the number set) presses of the correct key | Counted |
 | Wrong key | A press of another key | Ignored (no clip), warning |
 | Extra press | A press after the 15th, before the recording stops | Ignored, warning |
 | Early press | A press more than 0.5 s before START | Ignored, warning |
@@ -182,7 +182,7 @@ The hold, background and weak-press limits are starting values. Tune them in the
 
 ### Cutting into clips
 
-1. In each take, measure the delay from every logged press to the first clear rise in sound near it. Use the median of the 15 delays.
+1. In each take, measure the delay from every logged press to the first clear rise in sound near it. Use the median of the 10 delays.
 2. For each logged press, correct for that delay and find the loudest point within 40 ms either side. This narrow search avoids picking the release sound.
 3. Convert the audio to 22,000 Hz, 16-bit, and keep 5,000 samples before and 4,000 after that point. Each clip is 9,000 samples, about 409 ms.
 4. Create exactly one clip per logged press. Never create a clip from sound alone.
@@ -211,12 +211,12 @@ No accepted recording may be lost or overwritten, even if the external drive is 
 
 The app is ready when all of these pass on the actual recording computer.
 
-1. One typer recording all 63 keys produces 63 accepted takes and 945 clips, with every label matching the key log.
+1. One typer recording all 63 keys produces 63 accepted takes and 630 clips, with every label matching the key log.
 2. Every clip is 9,000 samples long, and no two clips come from the same press.
 3. A wrong key, an extra press or a press before START gives no clip and does not stop the take; each one is listed in the take's warnings.
 4. All 63 keys, including Esc, Tab, Caps Lock and both Cmd keys, can be recorded without leaving the page, moving focus or triggering a button.
 5. Labels are correct with the English layouts active.
-6. After each accepted take, the raw file and 15 clips are saved, each in the typer’s folder, with the paths shown in Files and labels.
+6. After each accepted take, the raw file and 10 clips are saved, each in the typer’s folder, with the paths shown in Files and labels.
 7. Unplugging the external drive during a take, then reconnecting it, loses no accepted take.
 8. Stopping in the middle of a key, closing the browser, reopening the page, entering the same typer name and choosing the same folder resumes at the correct key.
 9. In 50 randomly chosen clips, a person hears one complete keystroke in each and finds no app sounds.
