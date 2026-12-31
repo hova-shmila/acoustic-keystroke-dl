@@ -118,6 +118,105 @@
     "balanced_accuracy": 0.0,
     "ece": 0.7770958691835403
    }
+  },
+  "test_rasca_clean": {
+   "subset": "rasca_clean",
+   "split": "test",
+   "overall": {
+    "n": 169,
+    "loss": 0.5678042503415492,
+    "top1": 0.8106508875739645,
+    "top5": 0.9881656804733728,
+    "precision_macro": 0.8285714285714285,
+    "recall_macro": 0.8015873015873016,
+    "f1_macro": 0.7889644746787602,
+    "precision_weighted": 0.842800788954635,
+    "recall_weighted": 0.8106508875739645,
+    "f1_weighted": 0.8000845308537617,
+    "balanced_accuracy": 0.8015873015873016,
+    "ece": 0.05077212176026679
+   },
+   "environment": {
+    "clean": 0.8106508875739645
+   },
+   "weak": {
+    "n": 0
+   }
+  },
+  "test_rasca_noisy": {
+   "subset": "rasca_noisy",
+   "split": "test",
+   "overall": {
+    "n": 564,
+    "loss": 6.625815224842526,
+    "top1": 0.10638297872340426,
+    "top5": 0.30319148936170215,
+    "precision_macro": 0.1504404285200975,
+    "recall_macro": 0.10626102292768959,
+    "f1_macro": 0.08309922412487053,
+    "precision_weighted": 0.15100423694603188,
+    "recall_weighted": 0.10638297872340424,
+    "f1_weighted": 0.08323288481440305,
+    "balanced_accuracy": 0.10626102292768959,
+    "ece": 0.4767222613466124
+   },
+   "environment": {
+    "dishwasher": 0.11702127659574468,
+    "outdoor": 0.12299465240641712,
+    "washing_machine": 0.07936507936507936
+   },
+   "weak": {
+    "n": 37,
+    "loss": 12.57432851908426,
+    "top1": 0.0,
+    "top5": 0.0,
+    "precision_macro": 0.0,
+    "recall_macro": 0.0,
+    "f1_macro": 0.0,
+    "precision_weighted": 0.0,
+    "recall_weighted": 0.0,
+    "f1_weighted": 0.0,
+    "balanced_accuracy": 0.0,
+    "ece": 0.6848710727047277
+   }
+  },
+  "test_rasca_all": {
+   "subset": "rasca_all",
+   "split": "test",
+   "overall": {
+    "n": 733,
+    "loss": 5.229084189880594,
+    "top1": 0.26875852660300137,
+    "top5": 0.461118690313779,
+    "precision_macro": 0.48558782711688636,
+    "recall_macro": 0.26616161616161615,
+    "f1_macro": 0.2822224753852933,
+    "precision_weighted": 0.4872222994951082,
+    "recall_weighted": 0.26875852660300137,
+    "f1_weighted": 0.28397434201543725,
+    "balanced_accuracy": 0.26616161616161615,
+    "ece": 0.3671730405271135
+   },
+   "environment": {
+    "clean": 0.8106508875739645,
+    "dishwasher": 0.11702127659574468,
+    "outdoor": 0.12299465240641712,
+    "washing_machine": 0.07936507936507936
+   },
+   "weak": {
+    "n": 37,
+    "loss": 12.57432843185295,
+    "top1": 0.0,
+    "top5": 0.0,
+    "precision_macro": 0.0,
+    "recall_macro": 0.0,
+    "f1_macro": 0.0,
+    "precision_weighted": 0.0,
+    "recall_weighted": 0.0,
+    "f1_weighted": 0.0,
+    "balanced_accuracy": 0.0,
+    "ece": 0.6848711041179865
+   }
   }
  },
  "error": null,
@@ -139,5 +238,10 @@
    "val_loss": 50
   },
   "stopped": "early stopping"
+ },
+ "final_test": {
+  "at": "2026-12-31T11:18:34",
+  "commit": "0ed96542dcd346237db4c1b95e70a3be7db6f092",
+  "dirty": false
  }
 }
