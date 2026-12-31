@@ -3,30 +3,30 @@ import {
   sanitizeTyperName, sameTyperName, findTyperFolder, clipFileName, parseClipNumber,
   rawFileName, rejectedFileName, isPortableFileName, isTyperFolderName,
 } from '../js/names.js';
-import { KEYS, KEY_LABELS, keyByCode } from '../js/keys.js';
+import { KEYS, KEY_LABELS, OTHER_KEYS, keyByCode } from '../js/keys.js';
 
-const SPEC_LABELS = [
-  ...'abcdefghijklmnopqrstuvwxyz'.split(''), ...'0123456789'.split(''),
+const SPEC_LABELS = [...'abcdefghijklmnopqrstuvwxyz'.split(''), ...'0123456789'.split('')];
+const OTHER_LABELS = [
   'apos', 'backslash', 'bracketclose', 'bracketopen', 'comma', 'dot', 'equal', 'semicolon', 'slash',
   'dash', 'caps', 'delete', 'enter', 'esc', 'space', 'tab',
   'ctrl', 'lalt', 'ralt', 'lcmd', 'rcmd', 'lshift', 'rshift', 'up', 'down', 'left', 'right',
 ];
 
-test('keys: exactly the 63 labels of the requirements, in order', () => {
-  assert.equal(KEYS.length, 63);
+test('keys: exactly the 36 alphanumeric labels, letters then digits', () => {
+  assert.equal(KEYS.length, 36);
   assert.deepEqual([...KEY_LABELS], SPEC_LABELS);
 });
 
-test('keys: physical codes are unique, left and right modifiers differ', () => {
-  assert.equal(new Set(KEYS.map((k) => k.code)).size, 63);
-  assert.equal(keyByCode('ShiftLeft').label, 'lshift');
-  assert.equal(keyByCode('ShiftRight').label, 'rshift');
-  assert.equal(keyByCode('MetaLeft').label, 'lcmd');
-  assert.equal(keyByCode('MetaRight').label, 'rcmd');
-  assert.equal(keyByCode('AltLeft').label, 'lalt');
-  assert.equal(keyByCode('AltRight').label, 'ralt');
-  assert.equal(keyByCode('Backspace').label, 'delete');
-  assert.equal(keyByCode('Minus').label, 'dash');
+test('keys: the other 27 R-ASCA keys are listed but not recorded', () => {
+  assert.deepEqual(OTHER_KEYS.map((k) => k.label), OTHER_LABELS);
+  for (const k of OTHER_KEYS) assert.equal(keyByCode(k.code), null, k.label);
+});
+
+test('keys: physical codes are unique', () => {
+  assert.equal(new Set(KEYS.map((k) => k.code)).size, 36);
+  assert.equal(new Set([...KEYS, ...OTHER_KEYS].map((k) => k.code)).size, 63);
+  assert.equal(keyByCode('KeyA').label, 'a');
+  assert.equal(keyByCode('Digit0').label, '0');
 });
 
 test('clip file names: <key>_<n>.wav, 1-based', () => {
@@ -50,7 +50,7 @@ test('clip numbers are parsed only from exact clip names of that key', () => {
   assert.equal(parseClipNumber('lshift_3.wav', 'lshift'), 3);
 });
 
-test('all 630 clip names and 63 raw names are unique and portable (macOS, Windows, exFAT)', () => {
+test('all 360 clip names and 36 raw names are unique and portable (macOS, Windows, exFAT)', () => {
   const names = new Set();
   for (const k of KEYS) {
     assert.ok(isPortableFileName(k.label), k.label);
@@ -62,7 +62,7 @@ test('all 630 clip names and 63 raw names are unique and portable (macOS, Window
       names.add(n.toLowerCase());
     }
   }
-  assert.equal(names.size, 630);
+  assert.equal(names.size, 360);
 });
 
 test('typer names: English', () => {

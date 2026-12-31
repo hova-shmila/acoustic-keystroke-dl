@@ -80,8 +80,8 @@ export function estimatedTakeMs(s) {
   return s.preSilenceMs + s.presses * ESTIMATED_PRESS_MS + s.postSilenceMs;
 }
 
-// Raw audio bytes for one typer (63 takes), plus clips (estimate).
-export function bytesPerTyper(s, sampleRate = RAW_FORMAT.preferredSampleRate, keys = 63) {
+// Raw audio bytes for one typer (one take per key), plus clips (estimate).
+export function bytesPerTyper(s, sampleRate = RAW_FORMAT.preferredSampleRate, keys = 36) {
   const raw = Math.round((estimatedTakeMs(s) / 1000) * sampleRate) * 3 + 44;
   const clip = CLIP.length * 2 + 44;
   return keys * (raw + s.presses * clip);

@@ -1,6 +1,6 @@
 # Keystroke recorder
 
-A static web page that guides a typer through recording each of the 63 keys
+A static web page that guides a typer through recording each of the 36 alphanumeric keys (a–z, 0–9)
 (a 2-second countdown, then 10 presses at the typer's own pace, counted by the
 app). The typer records each key once: mistakes and quality problems are
 warnings for the team, never a reason to repeat a key. It saves labelled WAV files straight into a folder chosen by the user,
@@ -63,7 +63,7 @@ The folder tests use an in-memory stand-in for the folder API
 | File | What it does |
 | --- | --- |
 | `js/app.js` | Screens and the recording flow |
-| `js/keys.js` | The 63 keys, their `KeyboardEvent.code`, the keyboard picture |
+| `js/keys.js` | The 36 recorded keys (and the 27 other R-ASCA keys, not recorded), their `KeyboardEvent.code`, the keyboard picture |
 | `js/protocol.js` | Settings, limits, quality thresholds (tune these in the pilot) |
 | `js/keylog.js` | Key log of one take: counted and ignored presses |
 | `js/take.js` | Quality checks for a finished take |

@@ -1,4 +1,6 @@
-// The 63 keys of the R-ASCA Clean set, in recording order.
+// The keys that are recorded, in recording order: the 36 alphanumeric keys (alnum36 in the
+// project's configs/labels.yaml), decided Dec 31 2026 to keep a session short.
+// The other 27 keys of the R-ASCA Clean set are kept in OTHER_KEYS but are not recorded.
 // label: folder and file name; code: KeyboardEvent.code (physical key).
 
 const letters = 'abcdefghijklmnopqrstuvwxyz'.split('').map((c) => ({
@@ -41,7 +43,8 @@ const rest = [
   { label: 'right', code: 'ArrowRight', text: '→ right' },
 ];
 
-export const KEYS = Object.freeze([...letters, ...digits, ...rest].map(Object.freeze));
+export const KEYS = Object.freeze([...letters, ...digits].map(Object.freeze));
+export const OTHER_KEYS = Object.freeze(rest.map(Object.freeze)); // not recorded
 export const KEY_LABELS = Object.freeze(KEYS.map((k) => k.label));
 
 const byCode = new Map(KEYS.map((k) => [k.code, k]));

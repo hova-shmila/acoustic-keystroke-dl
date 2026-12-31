@@ -27,7 +27,7 @@ The app supports desktop Chrome and Edge on macOS. Saving straight into a chosen
 
 ## Recording protocol
 
-Each typer records each of the 63 keys once, and then is finished. For each key, the typer presses it 10 times in a single recording, called a **take**. After a 2-second countdown the app shows START, and the typer presses normally and casually, at their own pace (the team explains the pace before the session). The app counts the presses and ends the take by itself after the last one.
+Each typer records each of the 36 alphanumeric keys (a–z, then 0–9) once, and then is finished. For each key, the typer presses it 10 times in a single recording, called a **take**. After a 2-second countdown the app shows START, and the typer presses normally and casually, at their own pace (the team explains the pace before the session). The app counts the presses and ends the take by itself after the last one.
 
 | Setting | Default | User can change |
 | --- | --- | --- |
@@ -36,13 +36,13 @@ Each typer records each of the 63 keys once, and then is finished. For each key,
 | Silence after the last press | 0.5 s | Yes, minimum 0.5 s (a clip needs about 0.3 s after the press) |
 | Key order | Fixed, in the order listed below | No |
 
-With the defaults and about one press per second, a take is about 12.5 s: 2 s countdown, 10 s of presses, 0.5 s after the last press. All 63 keys are about 13 minutes of recording, plus breaks. The result is 10 clips per key and 630 clips per typer.
+With the defaults and about one press per second, a take is about 12.5 s: 2 s countdown, 10 s of presses, 0.5 s after the last press. All 36 keys are about 7.5 minutes of recording, plus breaks. The result is 10 clips per key and 360 clips per typer.
 
 Settings lock once a dataset has its first accepted take, so all its files stay comparable.
 
 ### Key list and labels
 
-The list is exactly the 63 keys in the R-ASCA Clean set, checked against its published folders. Labels must be spelled exactly like this:
+Decided Dec 31 2026: only the 36 alphanumeric keys are recorded, to keep a session short. The list below is the 63 keys in the R-ASCA Clean set, checked against its published folders; the app records the first 36 (letters, then digits) and keeps the other 27 in `OTHER_KEYS`, not recorded. Labels must be spelled exactly like this:
 
 - **Letters (26):** `a` to `z`
 - **Digits (10):** `0` to `9`, top row
@@ -52,18 +52,18 @@ The list is exactly the 63 keys in the R-ASCA Clean set, checked against its pub
 - **Modifiers (7):** `ctrl` `lalt` `ralt` `lcmd` `rcmd` `lshift` `rshift`
 - **Arrows (4):** `up` `down` `left` `right`
 
-This list is built into the app and cannot be changed by the user. The app goes through all 63 keys one by one.
+This list is built into the app and cannot be changed by the user. The app goes through the 36 recorded keys one by one.
 
 ## Screens and user flow
 
 1. **Choose the folder.** This is the first thing the app asks. The folder can be on an external drive.
-2. **Insert your name.** The app then creates `folder/name/`. If that name already exists, show its progress (for example, 17 of 63 keys done) and ask whether to continue it or enter a different name.
+2. **Insert your name.** The app then creates `folder/name/`. If that name already exists, show its progress (for example, 17 of 36 keys done) and ask whether to continue it or enter a different name.
 3. **Setup.** Allow the microphone and choose it. The first time a folder is used, also ask for the MacBook model, room and laptop position, and reuse them for every typer.
 4. **Get ready.** Show the next key and count down 2, 1. Recording starts silently with the countdown, which gives the silence before the first press.
 5. **START.** Show START. The typer presses the key 10 times at their own pace while the counter counts the presses.
 6. **STOP.** Show STOP right after the 10th press, record 0.5 s more (counted in audio samples), then check the take, save it and cut the 10 clips.
 7. **Next key.** Move on to the next key automatically. The typer records each key once: quality problems never make them repeat it (see Quality checks). Only a take that could not finish (window lost focus, microphone lost) is repeated, with a short friendly message.
-8. **Finished.** After all 63 keys, tell the typer the recording is complete and show a summary.
+8. **Finished.** After all 36 keys, tell the typer the recording is complete and show a summary.
 
 A separate **Review** screen lists all takes, plays any of them, and lets the user mark one for re-recording.
 
@@ -74,7 +74,7 @@ A separate **Review** screen lists all takes, plays any of them, and lets the us
 - A press counter: the presses counted so far (for example, 6 / 10) and a ring that fills up with each press. During the countdown the ring runs out at START.
 - Gentle hints under START: "A little slower, please" right after two presses closer than one clip, and "Keep going: press …" after 10 s without a press. Hints never stop the take.
 - After each key, only "<key> done." The warnings go to `takes.csv` and the Review screen, not to the typer.
-- Overall progress: keys finished out of 63.
+- Overall progress: keys finished out of 36.
 - A **Stop for now** button that works at any moment with the mouse or trackpad. No keyboard shortcuts, because every key may be a key being recorded.
 
 **All cues are visual.** The app plays no sound while recording, because the microphone would capture it.
@@ -159,7 +159,7 @@ The app does not split the data into training, validation and test sets.
 
 ## Quality checks and cutting
 
-The typer goes through all 63 keys once, so no quality check makes them repeat a key. A take fails only when it could not finish: the window lost focus or the page was hidden (R11), the microphone was lost, or the recording reached its maximum length. Everything else is a warning in `takes.csv`, and doubtful clips get status `review` in `presses.csv`, to check later on the Review screen.
+The typer goes through all 36 keys once, so no quality check makes them repeat a key. A take fails only when it could not finish: the window lost focus or the page was hidden (R11), the microphone was lost, or the recording reached its maximum length. Everything else is a warning in `takes.csv`, and doubtful clips get status `review` in `presses.csv`, to check later on the Review screen.
 
 | Check | Rule | Result |
 | --- | --- | --- |
@@ -211,10 +211,10 @@ No accepted recording may be lost or overwritten, even if the external drive is 
 
 The app is ready when all of these pass on the actual recording computer.
 
-1. One typer recording all 63 keys produces 63 accepted takes and 630 clips, with every label matching the key log.
+1. One typer recording all 36 keys produces 36 accepted takes and 360 clips, with every label matching the key log.
 2. Every clip is 9,000 samples long, and no two clips come from the same press.
 3. A wrong key, an extra press or a press before START gives no clip and does not stop the take; each one is listed in the take's warnings.
-4. All 63 keys, including Esc, Tab, Caps Lock and both Cmd keys, can be recorded without leaving the page, moving focus or triggering a button.
+4. No key, including Esc, Tab, Caps Lock and both Cmd keys, leaves the page, moves focus or triggers a button during a take (pressing one of them is logged as a wrong key).
 5. Labels are correct with the English layouts active.
 6. After each accepted take, the raw file and 10 clips are saved, each in the typer’s folder, with the paths shown in Files and labels.
 7. Unplugging the external drive during a take, then reconnecting it, loses no accepted take.

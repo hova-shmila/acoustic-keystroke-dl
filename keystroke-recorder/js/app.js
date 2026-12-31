@@ -148,7 +148,7 @@ async function showNameScreen() {
   S.folderTypers = await readFolderTypers(S.root);
   const locked = S.folderTypers.find((t) => t.hasAccepted && t.meta?.protocol);
   const s = locked?.meta.protocol ?? S.folderTypers.find((t) => t.meta?.protocol)?.meta.protocol ?? DEFAULT_SETTINGS;
-  setText('spaceInfo', `Each typer needs about ${mb(bytesPerTyper(s))} on the drive (${KEYS.length} keys × about ${fmtS(estimatedTakeMs(s))} of 24-bit audio, plus clips; more if typing slowly). `
+  setText('spaceInfo', `Each typer needs about ${mb(bytesPerTyper(s, undefined, KEYS.length))} on the drive (${KEYS.length} keys × about ${fmtS(estimatedTakeMs(s))} of 24-bit audio, plus clips; more if typing slowly). `
     + 'A web page cannot see how much free space the drive has, so please check it in Finder.');
   const names = await listTyperFolders(S.root);
   const list = $('typerList');
@@ -474,8 +474,9 @@ function renderKeyboard() {
   const done = new Set(S.keyStates.filter((k) => k.action === 'done').map((k) => k.label));
   const cell = (label, text, w) => {
     const d = document.createElement('div');
-    d.className = `kb-key${label ? '' : ' inactive'}${label && done.has(label) ? ' done' : ''}`;
-    if (label) d.dataset.label = label;
+    const rec = label && keyByLabel(label) ? label : null; // keys outside KEYS are drawn but not recorded
+    d.className = `kb-key${rec ? '' : ' inactive'}${rec && done.has(rec) ? ' done' : ''}`;
+    if (rec) d.dataset.label = rec;
     d.textContent = text;
     d.style.flexGrow = String(w);
     return d;
